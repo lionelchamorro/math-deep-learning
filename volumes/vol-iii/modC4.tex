@@ -1,0 +1,87 @@
+\chapter{Actor-Critic}
+\label{ch:ac}
+
+Actor-critic une los dos linajes: un \emph{actor} $\pi_\theta$ entrenado por policy gradient (Cap.~13) y un
+\emph{crítico} $V_w$ entrenado por TD (Cap.~14) que provee el baseline/ventaja. El crítico reduce la varianza
+del gradiente del actor a cambio de introducir el sesgo de su propio error de aproximación.
+
+\section{El compromiso sesgo--varianza del estimador de ventaja}
+
+Recordando $\nabla J=\E[\nabla\log\pi_\theta(a\mid s)\,A^\pi(s,a)]$ (Cap.~13), el problema es estimar $A^\pi$. Hay
+un espectro de estimadores indexado por cuánto \emph{bootstrapping} se usa:
+\[
+\hat A_t^{(n)}=\underbrace{\sum_{l=0}^{n-1}\gamma^l r_{t+l}+\gamma^n V_w(s_{t+n})}_{\text{retorno a }n\text{ pasos}}-V_w(s_t).
+\]
+Con $n=1$ (puro TD) el estimador tiene mínima varianza y máximo sesgo (depende de $V_w$); con $n\to\infty$ (Monte
+Carlo) es insesgado respecto de $V^\pi$ pero de varianza alta. Es el mismo eje $\lambda$ del Cap.~14, ahora para
+la ventaja.
+
+\section{Generalized Advantage Estimation}
+
+\begin{theorem}[GAE; Schulman et al.\ 2016]
+\label{thm:gae}
+Sea $\delta_t=r_t+\gamma V_w(s_{t+1})-V_w(s_t)$ el error TD. El estimador
+\[
+\hat A_t^{\mathrm{GAE}(\gamma,\lambda)}=\sum_{l\ge0}(\gamma\lambda)^l\,\delta_{t+l}
+\]
+es exactamente el promedio geométrico, con peso $\lambda$, de los estimadores a $n$ pasos:
+$\hat A_t^{\mathrm{GAE}}=(1-\lambda)\sum_{n\ge1}\lambda^{n-1}\hat A_t^{(n)}$. Para $\lambda=0$ recupera el TD de un
+paso ($\hat A=\delta_t$), y para $\lambda=1$ recupera Monte Carlo ($\hat A=\sum_l\gamma^l r_{t+l}-V_w(s_t)$).
+\end{theorem}
+
+\begin{proof}
+Por suma telescópica, $\hat A_t^{(n)}=\sum_{l=0}^{n-1}\gamma^l\delta_{t+l}$ (los términos $V_w$ intermedios se
+cancelan). Entonces
+\[
+(1-\lambda)\sum_{n\ge1}\lambda^{n-1}\hat A_t^{(n)}
+=(1-\lambda)\sum_{n\ge1}\lambda^{n-1}\sum_{l=0}^{n-1}\gamma^l\delta_{t+l}
+=\sum_{l\ge0}\gamma^l\delta_{t+l}\,(1-\lambda)\sum_{n\ge l+1}\lambda^{n-1}
+=\sum_{l\ge0}(\gamma\lambda)^l\delta_{t+l},
+\]
+intercambiando el orden de suma y usando $(1-\lambda)\sum_{n\ge l+1}\lambda^{n-1}=\lambda^l$.
+\end{proof}
+
+\begin{keybox}[La perilla $\lambda$]
+GAE da una única perilla $\lambda\in[0,1]$ que interpola continuamente entre sesgo (bajo $\lambda$, confía en el
+crítico) y varianza (alto $\lambda$, confía en los retornos observados). En la práctica $\gamma\approx0.99$,
+$\lambda\approx0.95$ funciona robustamente: casi insesgado pero con varianza controlada. GAE es el estimador de
+ventaja estándar dentro de PPO (Cap.~17).
+\end{keybox}
+
+\section{Garantía de consistencia: aproximación compatible}
+
+¿Puede el sesgo del crítico arruinar el gradiente del actor? El teorema de aproximación compatible da una
+condición bajo la cual no.
+
+\begin{theorem}[Compatible function approximation; Sutton et al.\ 2000]
+\label{thm:compatible}
+Si el crítico $Q_w(s,a)$ es lineal en las \emph{features compatibles} $\nabla_\theta\log\pi_\theta(a\mid s)$,
+es decir $Q_w(s,a)=w\T\nabla_\theta\log\pi_\theta(a\mid s)$, y $w$ minimiza el error cuadrático
+$\E[(Q^\pi-Q_w)^2]$, entonces sustituir $Q^\pi$ por $Q_w$ en \cref{thm:pg} \emph{no} sesga el gradiente de la
+política:
+\[
+\nabla_\theta J(\theta)=\E\big[\nabla_\theta\log\pi_\theta(a\mid s)\,Q_w(s,a)\big].
+\]
+\end{theorem}
+
+\begin{proof}[Idea]
+La condición de optimalidad del ajuste por mínimos cuadrados de $w$ impone
+$\E[(Q^\pi-Q_w)\nabla_\theta\log\pi_\theta]=0$. Pero $\nabla_\theta\log\pi_\theta$ es precisamente el factor que
+multiplica a $Q$ en el policy gradient; luego el error $Q^\pi-Q_w$ es ortogonal a ese factor y no contribuye al
+gradiente. Reemplazar $Q^\pi$ por $Q_w$ deja $\nabla J$ intacto.
+\end{proof}
+
+\begin{remark}[A2C/A3C]
+La forma práctica sincrónica (A2C) ejecuta varios actores en paralelo, computa GAE y actualiza actor y crítico
+con el mismo lote; la asincrónica (A3C) usa workers que actualizan parámetros compartidos sin candados. Ambas son
+casos de actor-critic on-policy; PPO (Cap.~17) las reemplazó por estabilidad.
+\end{remark}
+
+\begin{algorithm}[H]
+\caption{Actor-Critic con GAE (un lote)}
+recolectar trayectorias con $\pi_\theta$; computar $V_w(s_t)$\;
+$\delta_t\gets r_t+\gamma V_w(s_{t+1})-V_w(s_t)$\;
+$\hat A_t\gets\sum_{l\ge0}(\gamma\lambda)^l\delta_{t+l}$;\quad $\hat R_t\gets\hat A_t+V_w(s_t)$\;
+\textbf{actor:}\ \ $\theta\gets\theta+\eta_\theta\sum_t\hat A_t\,\nabla_\theta\log\pi_\theta(a_t\mid s_t)$\;
+\textbf{crítico:} $w\gets w-\eta_w\sum_t\nabla_w\big(V_w(s_t)-\hat R_t\big)^2$\;
+\end{algorithm}

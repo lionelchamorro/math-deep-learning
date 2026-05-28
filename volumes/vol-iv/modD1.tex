@@ -1,0 +1,81 @@
+\chapter{Embeddings y redes neuronales}
+\label{ch:embed}
+
+\section{La hipótesis distribucional}
+
+\begin{definition}[Hipótesis distribucional; Harris 1954, Firth 1957]
+El significado de una palabra está determinado por los contextos en que aparece: palabras con distribuciones de
+contexto similares tienen significados similares. Operativamente, se representa cada palabra por un vector
+$w\in\R^d$ tal que la proximidad geométrica refleje la similitud distribucional.
+\end{definition}
+
+\section{Word2vec: skip-gram con muestreo negativo}
+
+\begin{definition}[Skip-gram con negative sampling, SGNS; Mikolov et al.\ 2013]
+A cada palabra se le asignan dos vectores: $w_i$ (como objetivo) y $c_j$ (como contexto). Para un par observado
+$(i,j)$ y $k$ negativos $c_n\sim P_n$ (distribución de ruido), se maximiza
+\[
+\log\sigma(w_i\T c_j)+\sum_{n=1}^{k}\E_{c_n\sim P_n}\big[\log\sigma(-w_i\T c_n)\big],\qquad \sigma(x)=\tfrac{1}{1+e^{-x}}.
+\]
+Es una clasificación logística ``¿el par $(i,j)$ es real o ruido?''.
+\end{definition}
+
+\begin{theorem}[SGNS factoriza la PMI desplazada; Levy--Goldberg 2014]
+\label{thm:levy}
+En el óptimo (con dimensión $d$ suficiente y vocabulario finito), el producto interno aprendido recupera la
+información mutua puntual desplazada:
+\[
+w_i\T c_j=\mathrm{PMI}(i,j)-\log k,\qquad \mathrm{PMI}(i,j)=\log\frac{\Prob(i,j)}{\Prob(i)\Prob(j)}.
+\]
+Es decir, SGNS realiza una factorización implícita de la matriz $M_{ij}=\mathrm{PMI}(i,j)-\log k$.
+\end{theorem}
+
+\begin{proof}
+Fijado un par $(i,j)$, el objetivo local en la variable $x=w_i\T c_j$ es
+$\#(i,j)\log\sigma(x)+k\,\#(i)\,P_n(j)\log\sigma(-x)$, donde $\#$ son conteos empíricos (el segundo término es la
+esperanza sobre negativos, con $\#(i)$ apariciones de $i$ y probabilidad $P_n(j)$ del negativo $j$). Derivando
+respecto de $x$ e igualando a cero:
+\[
+\#(i,j)\,\sigma(-x)-k\,\#(i)P_n(j)\,\sigma(x)=0\ \Rightarrow\ e^{x}=\frac{\#(i,j)}{k\,\#(i)P_n(j)}.
+\]
+Con $P_n(j)=\#(j)/N$ y $\Prob(i,j)=\#(i,j)/N$, etc., se obtiene
+$x=\log\frac{\Prob(i,j)}{\Prob(i)\Prob(j)}-\log k=\mathrm{PMI}(i,j)-\log k$.
+\end{proof}
+
+\begin{keybox}[Por qué importa este teorema]
+Desmitifica los embeddings neuronales: SGNS \emph{no} aprende algo cualitativamente distinto de los métodos de
+conteo clásicos —es factorización (truncada, de bajo rango, Vol.~I, Cap.~5) de una matriz PMI. La elección de
+``shift'' $\log k$ y de la distribución de ruido $P_n\propto\#^{0.75}$ son las que diferencian el resultado del
+SVD ingenuo. Unifica las dos tradiciones del módulo: ``embeddings neuronales'' y ``factorización de matrices''
+(Cap.~21) son la misma operación vista desde dos lenguajes.
+\end{keybox}
+
+\section{GloVe y la geometría de las analogías}
+
+\textbf{GloVe} (Pennington et al.\ 2014) hace explícita la factorización: ajusta
+$w_i\T c_j+b_i+b_j\approx\log X_{ij}$ ponderando por $f(X_{ij})$, donde $X_{ij}$ es el conteo de coocurrencia. El
+objetivo log-bilineal es un mínimos cuadrados pesado sobre el logaritmo de la matriz de coocurrencia.
+
+\begin{proposition}[Analogías lineales]
+La estructura log-bilineal explica la aritmética vectorial $w_{\text{rey}}-w_{\text{hombre}}+w_{\text{mujer}}\approx w_{\text{reina}}$:
+si las razones de coocurrencia $\Prob(k\mid i)/\Prob(k\mid j)$ codifican la relación semántica, entonces el modelo
+log-bilineal fuerza que las \emph{diferencias} de vectores sean aproximadamente constantes a lo largo de una
+relación (género, tiempo verbal, capital--país), de modo que la relación se realiza como una traslación en el
+espacio de embeddings.
+\end{proposition}
+
+\begin{remark}[Estáticos frente a contextuales]
+Los embeddings anteriores son \emph{estáticos}: un vector por tipo de palabra, incapaz de distinguir
+``banco'' (asiento) de ``banco'' (entidad financiera). Los embeddings \emph{contextuales} (ELMo, y sobre todo las
+representaciones internas de un Transformer, Vol.~II, Cap.~9) producen un vector por \emph{token en su contexto},
+resolviendo la polisemia. Son la entrada natural a las tareas de los capítulos siguientes.
+\end{remark}
+
+\begin{algorithm}[H]
+\caption{Entrenamiento SGNS}
+\For{cada par objetivo--contexto $(i,j)$ del corpus (ventana deslizante)}{
+  muestrear $k$ negativos $c_n\sim P_n\propto\#^{0.75}$\;
+  ascender $\nabla\big[\log\sigma(w_i\T c_j)+\sum_n\log\sigma(-w_i\T c_n)\big]$ sobre $w_i,c_j,c_n$\;
+}
+\KwRet{embeddings $\{w_i\}$ (a menudo $w_i+c_i$)}\;
+\end{algorithm}

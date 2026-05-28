@@ -1,0 +1,84 @@
+\chapter{Procesamiento de textos: ML clásico frente a LLMs}
+\label{ch:lm}
+
+\section{Tokenización: byte-pair encoding}
+
+El texto crudo se segmenta en \emph{tokens}. BPE (Sennrich et al.\ 2016) interpola entre caracteres (vocabulario
+chico, secuencias largas) y palabras (vocabulario enorme, OOV): parte de caracteres y \emph{fusiona} iterativamente
+el par adyacente más frecuente hasta alcanzar un vocabulario objetivo.
+
+\begin{algorithm}[H]
+\caption{BPE (aprendizaje del vocabulario)}
+inicializar vocabulario con los caracteres del corpus\;
+\While{$\abs{V}<$ tamaño objetivo}{
+  contar frecuencias de pares adyacentes de símbolos\;
+  fusionar el par más frecuente $(x,y)\to xy$; añadir $xy$ a $V$; registrar la regla de fusión\;
+}
+\KwRet{vocabulario $V$ y reglas de fusión ordenadas}\;
+\end{algorithm}
+
+\section{Modelado del lenguaje como factorización autorregresiva}
+
+\begin{definition}[Modelo de lenguaje]
+Por la regla de la cadena de probabilidad, toda distribución sobre secuencias factoriza exactamente como
+\[
+p(x_{1:T})=\prod_{t=1}^{T}p(x_t\mid x_{1:t-1}).
+\]
+Un modelo de lenguaje parametriza cada condicional $p_\theta(x_t\mid x_{<t})$.
+\end{definition}
+
+\textbf{Clásico ($n$-grama).} Impone una suposición de Markov de orden $n-1$ (Vol.~I, Cap.~3):
+$p(x_t\mid x_{<t})\approx p(x_t\mid x_{t-n+1:t-1})$, estimada por conteos. El problema es la \emph{dispersión}:
+la mayoría de los $n$-gramas no se observan. El \emph{suavizado} (Kneser--Ney) redistribuye masa a eventos no
+vistos mediante \emph{backoff} y descuento absoluto, modelando la probabilidad de continuación.
+
+\begin{definition}[Perplejidad]
+La calidad de un LM se mide por la perplejidad sobre un texto de prueba,
+$\mathrm{PPL}=\exp\!\big(-\tfrac1T\sum_t\log p_\theta(x_t\mid x_{<t})\big)=\exp(\text{entropía cruzada})$,
+el ``factor de ramificación'' efectivo. Minimizar perplejidad es minimizar la entropía cruzada, equivalentemente
+la $\KL$ al lenguaje real (Vol.~I, Cap.~6).
+\end{definition}
+
+\textbf{Neuronal/LLM.} Un Transformer causal (Vol.~II, Cap.~9) parametriza \emph{todas} las condicionales con
+parámetros compartidos, sin suposición de Markov de orden fijo: la atención accede a todo el contexto. El salto de
+``ML clásico'' a ``ChatGPT'' es triple: \emph{(i)} representaciones contextuales en vez de conteos;
+\emph{(ii)} entrenamiento end-to-end por máxima verosimilitud (entropía cruzada de siguiente token) a gran escala;
+\emph{(iii)} la emergencia del \emph{in-context learning}.
+
+\begin{keybox}[In-context learning]
+Un LLM suficientemente grande resuelve tareas nuevas a partir de ejemplos en el \emph{prompt}, sin actualizar
+pesos. Una lectura formal: el \emph{forward pass} implementa un algoritmo de aprendizaje sobre los ejemplos del
+contexto —se ha mostrado que la atención puede implementar pasos de descenso de gradiente o de regresión sobre los
+pares $(x,y)$ del prompt (von Oswald et al.\ 2023). El meta-aprendizaje no está en una actualización de
+parámetros sino en la \emph{computación} que la red ejecuta sobre su contexto.
+\end{keybox}
+
+\section{Leyes de escala}
+
+\begin{theorem}[Leyes de escala compute-óptimas; Hoffmann et al.\ (Chinchilla) 2022]
+\label{thm:scaling}
+La pérdida (entropía cruzada) de un LM Transformer sigue empíricamente una ley de potencias en el número de
+parámetros $N$ y de tokens de entrenamiento $D$:
+\[
+L(N,D)\approx E+\frac{A}{N^{\alpha}}+\frac{B}{D^{\beta}}.
+\]
+Bajo un presupuesto de cómputo fijo $C\approx 6ND$, minimizar $L$ sujeto a esa restricción da una asignación
+óptima donde $N^\star$ y $D^\star$ escalan como potencias de $C$ con exponentes $\approx\tfrac12$: parámetros y
+datos deben crecer \emph{en proporción}. Modelos previos (GPT-3) estaban sobre-parametrizados y sub-entrenados
+respecto de este óptimo.
+\end{theorem}
+
+\begin{proof}[Estructura del argumento]
+Es un resultado empírico ajustado a cientos de corridas, pero la optimización es analítica: con
+$L(N,D)=E+A N^{-\alpha}+B D^{-\beta}$ y $C=6ND$ fijo, se minimiza por multiplicadores de Lagrange. Igualando
+$\partial_N(\cdot)=\mu\,\partial_N C$ y análogo en $D$ se obtiene $\alpha A N^{-\alpha}=\beta B D^{-\beta}$ (los
+dos términos reducibles deben decrecer al mismo ritmo marginal por unidad de cómputo), que combinado con la
+restricción da $N^\star\propto C^{a}$, $D^\star\propto C^{b}$ con $a,b$ función de $\alpha,\beta$ (empíricamente
+$\approx0.5$ cada uno).
+\end{proof}
+
+\begin{remark}
+Las leyes de escala convierten el diseño de LLMs en un problema de \emph{ingeniería de asignación de recursos}
+predecible: la curva de pérdida extrapola, permitiendo decidir tamaño de modelo y de dataset \emph{antes} de
+entrenar. Es el resultado más consecuente, a nivel de práctica industrial, de todo el campo.
+\end{remark}

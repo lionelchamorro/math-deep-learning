@@ -1,0 +1,146 @@
+\documentclass[11pt]{report}
+
+% ---------- Matemática ----------
+\usepackage{mathtools,amsthm}
+\usepackage{fontspec}
+\usepackage{unicode-math}
+\setmainfont{Latin Modern Roman}
+\setmonofont{Latin Modern Mono}[Scale=0.92]
+\setmathfont{Latin Modern Math}
+
+% ---------- Idioma ----------
+\usepackage{polyglossia}
+\setdefaultlanguage{spanish}
+\setotherlanguage{english}
+
+% ---------- Layout ----------
+\usepackage[a4paper,margin=2.5cm,headheight=14pt]{geometry}
+\usepackage{microtype}
+\emergencystretch=2.6em
+\hfuzz=2pt
+\usepackage{enumitem}
+\setlist{itemsep=2pt,topsep=3pt}
+\usepackage{booktabs}
+\usepackage[most]{tcolorbox}
+\usepackage[ruled,vlined,linesnumbered]{algorithm2e}
+\SetAlgorithmName{Algoritmo}{algoritmo}{Lista de algoritmos}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage[colorlinks=true,linkcolor=NavyBlue,citecolor=teal,urlcolor=NavyBlue]{hyperref}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{cleveref}
+
+% ---------- Encabezados ----------
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\nouppercase{\leftmark}}
+\fancyhead[R]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\titleformat{\chapter}[display]
+  {\normalfont\Large\bfseries\color{NavyBlue}}
+  {\filright\Large\chaptertitlename\ \thechapter}{0.5ex}{\Huge}
+\titlespacing*{\chapter}{0pt}{0pt}{20pt}
+
+% ---------- Teoremas ----------
+\newtheoremstyle{plainsp}{8pt}{8pt}{\itshape}{}{\bfseries\color{NavyBlue}}{.}{.5em}{}
+\theoremstyle{plainsp}
+\newtheorem{theorem}{Teorema}[chapter]
+\newtheorem{lemma}[theorem]{Lema}
+\newtheorem{proposition}[theorem]{Proposición}
+\newtheorem{corollary}[theorem]{Corolario}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definición}
+\newtheorem{example}[theorem]{Ejemplo}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Observación}
+\renewcommand{\qedsymbol}{\ensuremath{\mdlgblksquare}}
+
+% ---------- Cajas ----------
+\newtcolorbox{keybox}[1][Idea clave]{colback=NavyBlue!4,colframe=NavyBlue!55!black,
+  fonttitle=\bfseries,title={#1},boxrule=0.6pt,left=4pt,right=4pt,top=3pt,bottom=3pt,
+  breakable,enhanced}
+\newtcolorbox{linkbox}{colback=ForestGreen!5,colframe=ForestGreen!50!black,
+  fonttitle=\bfseries,title={Puente conceptual},boxrule=0.6pt,breakable,enhanced}
+
+% ---------- Macros ----------
+\DeclarePairedDelimiter{\norm}{\lVert}{\rVert}
+\DeclarePairedDelimiter{\abs}{\lvert}{\rvert}
+\DeclarePairedDelimiter{\inner}{\langle}{\rangle}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\Cx}{\mathbb{C}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Prob}{\mathbb{P}}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\Cov}{\operatorname{Cov}}
+\newcommand{\KL}{\mathrm{D_{KL}}}
+\newcommand{\JS}{\mathrm{JSD}}
+\newcommand{\diag}{\operatorname{diag}}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\rank}{\operatorname{rank}}
+\newcommand{\sign}{\operatorname{sign}}
+\newcommand{\spn}{\operatorname{span}}
+\newcommand{\supp}{\operatorname{supp}}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\DeclareMathOperator*{\argmax}{arg\,max}
+\DeclareMathOperator{\softmax}{softmax}
+\DeclareMathOperator{\ReLU}{ReLU}
+\newcommand{\dd}{\,\mathrm{d}}
+\newcommand{\T}{^{\!\top}}
+\newcommand{\eqd}{\overset{d}{=}}
+\newcommand{\cd}{\xrightarrow{\,d\,}}
+\newcommand{\cp}{\xrightarrow{\,p\,}}
+\newcommand{\defeq}{\vcentcolon=}
+
+\begin{document}
+
+\begin{titlepage}
+\centering
+\vspace*{2.2cm}
+{\color{NavyBlue}\rule{\textwidth}{1.5pt}}\\[6pt]
+{\Huge\bfseries\color{NavyBlue} Graph Theory \& Deep Learning}\\[10pt]
+{\LARGE Aprendizaje sobre estructuras relacionales}\\[6pt]
+{\large\itshape Estudio riguroso — Volumen V (final)}\\[10pt]
+{\color{NavyBlue}\rule{\textwidth}{1.5pt}}\\[1.4cm]
+
+{\large Tratamiento académico de los seis módulos de grafos:\\[10pt]}
+\begin{tabular}{rl}
+\textbf{I.}   & Preliminares: grafos, ML y bases de conocimiento (Neo4j) \\[3pt]
+\textbf{II.}  & Medidas de centralidad \\[3pt]
+\textbf{III.} & Node2vec \\[3pt]
+\textbf{IV.}  & Autoencoders densos y embeddings espectrales \\[3pt]
+\textbf{V.}   & Autoencoders de grafos y GNN \\[3pt]
+\textbf{VI.}  & GNN para datos tabulares \\
+\end{tabular}
+
+\vfill
+{\large\itshape Cierre del estudio (Volúmenes I--V, 30 módulos).}\\[2pt]
+{\normalsize Se reutilizan: Perron--Frobenius y cadenas de Markov (Vol.~I, Cap.~3),\\
+autoencoders y PCA (Cap.~5), GNN espectrales (Vol.~II, Cap.~7), factorización\\
+implícita de embeddings (Vol.~IV, Cap.~19). Énfasis: teoremas, derivaciones y algoritmos.}\\[1.2cm]
+{\footnotesize Basado en el temario del \emph{Track de Deep Learning Aplicado} (Colegio de Matemáticas Bourbaki).}
+\end{titlepage}
+
+\setcounter{chapter}{24} % continúa tras el Vol. IV (caps. 19–24)
+\tableofcontents
+\cleardoublepage
+
+\chapter*{Nota del Volumen V}
+\addcontentsline{toc}{chapter}{Nota del Volumen V}
+\markboth{Nota del Volumen V}{Nota del Volumen V}
+\noindent Este volumen final estudia el dato \emph{relacional}: cuando lo que importa no son los objetos sino sus
+conexiones. La teoría espectral de grafos —el Laplaciano y su espectro— es el hilo matemático, y reaparece en
+cada módulo: en la conectividad algebraica y la desigualdad de Cheeger (Cap.~25), en PageRank como distribución
+estacionaria de un paseo aleatorio (Cap.~26, vía Perron--Frobenius del Vol.~I), en node2vec como factorización
+implícita de potencias de la matriz de transición (Cap.~27, generalizando el Vol.~IV), en los embeddings
+espectrales como autoencoder lineal sobre el grafo (Cap.~28) y en los autoencoders de grafos (Cap.~29). El cierre
+(Cap.~30) aplica todo a datos tabulares y sintetiza los cinco volúmenes. Numeración: caps.~25--30.
+
+\input{modE1}
+\input{modE2}
+\input{modE3}
+\input{modE4}
+\input{modE5}
+\input{modE6}
+
+\end{document}

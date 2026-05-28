@@ -1,0 +1,141 @@
+\chapter{Graph Neural Networks}
+\label{ch:gnn}
+
+La idea es trasladar el análisis de Fourier (Vol.~I, Cap.~2) de la recta/el toro al \emph{grafo}. El objeto que
+diagonaliza las simetrías ya no es el carácter $e^{2\pi i\xi x}$ sino el autovector del Laplaciano del grafo.
+
+\section{El Laplaciano y la transformada de Fourier en grafos}
+
+\begin{definition}[Laplaciano de grafo]
+Para un grafo no dirigido con matriz de adyacencia $A\in\R^{n\times n}$ y grados $D=\diag(A\mathbf 1)$, el
+\emph{Laplaciano combinatorio} es $L=D-A$ y el \emph{Laplaciano normalizado simétrico}
+$\mathcal L=I-D^{-1/2}AD^{-1/2}$.
+\end{definition}
+
+\begin{proposition}[Propiedades espectrales]
+\label{prop:lap}
+$L$ y $\mathcal L$ son simétricas y semidefinidas positivas. Para todo $x$,
+$x\T L x=\tfrac12\sum_{(i,j)\in E}(x_i-x_j)^2\ge0$ (la \emph{energía de Dirichlet}). Sus autovalores
+$0=\lambda_1\le\cdots\le\lambda_n$ son reales; la multiplicidad de $\lambda_1=0$ es el número de componentes
+conexas. Para $\mathcal L$, $\lambda_n\le2$.
+\end{proposition}
+
+\begin{definition}[Transformada de Fourier en grafos]
+Sea $\mathcal L=U\Lambda U\T$ la diagonalización ($U$ ortonormal). La \emph{GFT} de una señal $x\in\R^n$ es
+$\hat x=U\T x$; la inversa $x=U\hat x$. Los autovectores $u_k$ son los ``modos de Fourier'' del grafo y
+$\lambda_k$ juega el papel de la frecuencia (mayor $\lambda_k$ $\Rightarrow$ $u_k$ oscila más entre nodos
+vecinos, por \cref{prop:lap}).
+\end{definition}
+
+\begin{remark}
+En el grafo de ciclo $C_n$ (toro discreto), los autovectores de $L$ son exactamente las sinusoides discretas y
+la GFT coincide con la DFT. Las GNN espectrales son, literalmente, la generalización de las CNN del Vol.~I a
+dominios no euclídeos.
+\end{remark}
+
+\section{Convolución espectral y sus aproximaciones polinómicas}
+
+\begin{definition}[Convolución espectral]
+Un filtro $g_\theta$ actúa en el dominio de frecuencia: $g_\theta\star x=U\,g_\theta(\Lambda)\,U\T x$, donde
+$g_\theta(\Lambda)=\diag(g_\theta(\lambda_1),\dots,g_\theta(\lambda_n))$.
+\end{definition}
+
+Esto cuesta $O(n^2)$ (por $U$, denso) y no es localizado. La solución es restringir $g_\theta$ a \emph{polinomios}
+del espectro.
+
+\begin{proposition}[Localización por polinomios]
+\label{prop:cheb}
+Si $g_\theta(\mathcal L)=\sum_{k=0}^{K}\theta_k\,\mathcal L^k$ es un polinomio de grado $K$, entonces
+$(g_\theta\star x)_i$ depende solo de los nodos a distancia $\le K$ de $i$ (es \emph{$K$-localizado}), y el cómputo
+es $O(K\abs{E})$ sin diagonalizar, porque $\mathcal L^k x$ se obtiene por $k$ productos dispersos.
+\end{proposition}
+
+\begin{proof}
+$(\mathcal L^k)_{ij}\neq0$ solo si existe un camino de longitud $\le k$ entre $i$ y $j$ (potencias de la matriz
+de adyacencia cuentan caminos). Luego el soporte del filtro es la $K$-vecindad. El coste es el de $K$
+multiplicaciones matriz-vector dispersas.
+\end{proof}
+
+\textbf{ChebNet} (Defferrard et al. 2016) usa la base de Chebyshev $T_k$ (estable y recursiva,
+$T_k(y)=2yT_{k-1}-T_{k-2}$) sobre $\tilde{\mathcal L}=2\mathcal L/\lambda_n-I\in[-1,1]$:
+$g_\theta\star x=\sum_{k=0}^{K}\theta_k\,T_k(\tilde{\mathcal L})x$.
+
+\begin{theorem}[GCN como ChebNet de primer orden; Kipf--Welling 2017]
+\label{thm:gcn}
+Tomando $K=1$, $\lambda_n\approx2$ y atando parámetros $\theta_0=-\theta_1=:\theta$, el filtro colapsa a
+$(I+D^{-1/2}AD^{-1/2})x\,\theta$. El \emph{truco de renormalización} $I+D^{-1/2}AD^{-1/2}\to\tilde D^{-1/2}\tilde A\tilde D^{-1/2}$
+con $\tilde A=A+I$ estabiliza el espectro en $[0,2]$ y produce la capa GCN
+\[
+H^{(\ell+1)}=\sigma\!\Big(\tilde D^{-1/2}\tilde A\tilde D^{-1/2}\,H^{(\ell)}\,W^{(\ell)}\Big).
+\]
+\end{theorem}
+
+\section{El marco unificador: message passing}
+
+\begin{definition}[MPNN; Gilmer et al. 2017]
+Una capa de \emph{message passing} actualiza cada nodo por agregación permutación-invariante de sus vecinos:
+\[
+h_i^{(\ell+1)}=\phi\Big(h_i^{(\ell)},\ \textstyle\bigoplus_{j\in\mathcal N(i)}\psi\big(h_i^{(\ell)},h_j^{(\ell)},e_{ij}\big)\Big),
+\]
+con $\bigoplus$ un agregador invariante (suma, media, máx) y $\phi,\psi$ aprendidos. GCN, GraphSAGE y GAT son
+casos particulares (la atención de GAT pondera $\psi$).
+\end{definition}
+
+\begin{proposition}[Equivarianza a permutaciones]
+Si $P$ es una matriz de permutación de nodos, una capa MPNN cumple $f(PX,PAP\T)=Pf(X,A)$: las GNN son
+equivariantes al relabelado de nodos, la simetría fundamental de los grafos (análoga a la traslacional de las CNN).
+\end{proposition}
+
+\section{Expresividad: el test de Weisfeiler--Lehman}
+
+¿Qué grafos puede \emph{distinguir} una GNN? El límite es combinatorio.
+
+\begin{theorem}[Límite WL; Xu et al.\ (GIN) y Morris et al.\ 2019]
+\label{thm:wl}
+Toda GNN de tipo MPNN es, a lo sumo, tan poderosa como el test de isomorfismo de Weisfeiler--Lehman de orden 1
+(1-WL) para distinguir grafos no isomorfos: si 1-WL no los separa, ninguna MPNN lo hace. Más aún, una MPNN
+\emph{alcanza} ese poder si y solo si sus funciones de agregación y actualización son \emph{inyectivas} sobre
+multiconjuntos.
+\end{theorem}
+
+\begin{proof}[Idea]
+\emph{(Cota superior.)} Por inducción en las capas: la representación de un nodo tras $\ell$ rondas es función
+del árbol de cómputo de profundidad $\ell$, exactamente la información que 1-WL refina en $\ell$ iteraciones.
+Si dos nodos reciben el mismo color WL, sus multiconjuntos de mensajes coinciden y la GNN no puede separarlos.
+\emph{(Alcanzabilidad.)} Si la agregación es inyectiva sobre multiconjuntos, la GNN replica el refinamiento de
+colores de 1-WL. La construcción \textbf{GIN} usa $\sum$ (inyectiva sobre multiconjuntos de cardinal acotado, a
+diferencia de media/máx) seguida de un MLP (universal por Vol.~I, Cap.~1):
+$h_i^{(\ell+1)}=\mathrm{MLP}\big((1+\varepsilon)h_i^{(\ell)}+\sum_{j\in\mathcal N(i)}h_j^{(\ell)}\big)$.
+\end{proof}
+
+\begin{remark}
+Media y máx \emph{no} son inyectivas: no distinguen un vecino repetido de dos copias, ni cuentan multiplicidades.
+Por eso GIN (suma) es estrictamente más expresiva que GCN (media renormalizada) o GraphSAGE-máx en el sentido WL.
+\end{remark}
+
+\section{Oversmoothing: el límite de la profundidad}
+
+\begin{theorem}[Oversmoothing; Oono--Suzuki, Cai--Wang]
+\label{thm:oversmooth}
+Sea $\hat A=\tilde D^{-1/2}\tilde A\tilde D^{-1/2}$ el operador de propagación de GCN, con autovalor dominante
+$1$ y subdominante $\abs{\lambda_2}<1$. Iterando capas lineales, la energía de Dirichlet
+$\mathcal E(H^{(\ell)})=\tr\big(H^{(\ell)\top}\mathcal L H^{(\ell)}\big)$ decae geométricamente,
+$\mathcal E(H^{(\ell)})\le \lambda_2^{2\ell}\,\mathcal E(H^{(0)})$, y las representaciones de los nodos convergen
+a un subespacio común (proporcional al autovector $D^{1/2}\mathbf 1$): se pierde la información discriminativa.
+\end{theorem}
+
+\begin{keybox}[La tensión profundidad--expresividad en grafos]
+A diferencia de las CNN (Vol.~I), apilar muchas capas GNN \emph{degrada}: \cref{thm:oversmooth} dice que la
+propagación repetida es un proceso de difusión que homogeneiza (converge a la estacionaria del paseo aleatorio,
+eco de Perron--Frobenius, Vol.~I, Cap.~3). Remedios: conexiones residuales, \emph{jumping knowledge}, normalización
+por pares (PairNorm) o desacoplar propagación y transformación (APPNP/SGC). El radio óptimo de capas suele
+coincidir con el diámetro efectivo del grafo.
+\end{keybox}
+
+\begin{algorithm}[H]
+\caption{Capa GCN (forward)}
+\KwIn{features $H^{(\ell)}\in\R^{n\times d}$, $\hat A=\tilde D^{-1/2}\tilde A\tilde D^{-1/2}$, pesos $W^{(\ell)}$}
+$Z\gets \hat A\,H^{(\ell)}$ \quad(propagación, producto disperso $O(\abs{E}d)$)\;
+$H^{(\ell+1)}\gets \sigma\big(Z\,W^{(\ell)}\big)$ \quad(transformación)\;
+\KwRet{$H^{(\ell+1)}$}\;
+\end{algorithm}

@@ -1,0 +1,147 @@
+\documentclass[11pt]{report}
+
+% ---------- Matemática ----------
+\usepackage{mathtools,amsthm}
+\usepackage{fontspec}
+\usepackage{unicode-math}
+\setmainfont{Latin Modern Roman}
+\setmonofont{Latin Modern Mono}[Scale=0.92]
+\setmathfont{Latin Modern Math}
+
+% ---------- Idioma ----------
+\usepackage{polyglossia}
+\setdefaultlanguage{spanish}
+\setotherlanguage{english}
+
+% ---------- Layout ----------
+\usepackage[a4paper,margin=2.5cm,headheight=14pt]{geometry}
+\usepackage{microtype}
+\emergencystretch=2.6em
+\hfuzz=2pt
+\usepackage{enumitem}
+\setlist{itemsep=2pt,topsep=3pt}
+\usepackage{booktabs}
+\usepackage[most]{tcolorbox}
+\usepackage[ruled,vlined,linesnumbered]{algorithm2e}
+\SetAlgorithmName{Algoritmo}{algoritmo}{Lista de algoritmos}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage[colorlinks=true,linkcolor=NavyBlue,citecolor=teal,urlcolor=NavyBlue]{hyperref}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{cleveref}
+
+% ---------- Encabezados ----------
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\nouppercase{\leftmark}}
+\fancyhead[R]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\titleformat{\chapter}[display]
+  {\normalfont\Large\bfseries\color{NavyBlue}}
+  {\filright\Large\chaptertitlename\ \thechapter}{0.5ex}{\Huge}
+\titlespacing*{\chapter}{0pt}{0pt}{20pt}
+
+% ---------- Teoremas ----------
+\newtheoremstyle{plainsp}{8pt}{8pt}{\itshape}{}{\bfseries\color{NavyBlue}}{.}{.5em}{}
+\theoremstyle{plainsp}
+\newtheorem{theorem}{Teorema}[chapter]
+\newtheorem{lemma}[theorem]{Lema}
+\newtheorem{proposition}[theorem]{Proposición}
+\newtheorem{corollary}[theorem]{Corolario}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definición}
+\newtheorem{example}[theorem]{Ejemplo}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Observación}
+\renewcommand{\qedsymbol}{\ensuremath{\mdlgblksquare}}
+
+% ---------- Cajas ----------
+\newtcolorbox{keybox}[1][Idea clave]{colback=NavyBlue!4,colframe=NavyBlue!55!black,
+  fonttitle=\bfseries,title={#1},boxrule=0.6pt,left=4pt,right=4pt,top=3pt,bottom=3pt,
+  breakable,enhanced}
+\newtcolorbox{linkbox}{colback=ForestGreen!5,colframe=ForestGreen!50!black,
+  fonttitle=\bfseries,title={Puente conceptual},boxrule=0.6pt,breakable,enhanced}
+
+% ---------- Macros ----------
+\DeclarePairedDelimiter{\norm}{\lVert}{\rVert}
+\DeclarePairedDelimiter{\abs}{\lvert}{\rvert}
+\DeclarePairedDelimiter{\inner}{\langle}{\rangle}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\Cx}{\mathbb{C}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Prob}{\mathbb{P}}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\Cov}{\operatorname{Cov}}
+\newcommand{\KL}{\mathrm{D_{KL}}}
+\newcommand{\JS}{\mathrm{JSD}}
+\newcommand{\diag}{\operatorname{diag}}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\rank}{\operatorname{rank}}
+\newcommand{\sign}{\operatorname{sign}}
+\newcommand{\spn}{\operatorname{span}}
+\newcommand{\supp}{\operatorname{supp}}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\DeclareMathOperator*{\argmax}{arg\,max}
+\DeclareMathOperator{\softmax}{softmax}
+\DeclareMathOperator{\ReLU}{ReLU}
+\newcommand{\dd}{\,\mathrm{d}}
+\newcommand{\T}{^{\!\top}}
+\newcommand{\eqd}{\overset{d}{=}}
+\newcommand{\cd}{\xrightarrow{\,d\,}}
+\newcommand{\cp}{\xrightarrow{\,p\,}}
+\newcommand{\defeq}{\vcentcolon=}
+
+\begin{document}
+
+\begin{titlepage}
+\centering
+\vspace*{2.2cm}
+{\color{NavyBlue}\rule{\textwidth}{1.5pt}}\\[6pt]
+{\Huge\bfseries\color{NavyBlue} Deep Reinforcement Learning}\\[10pt]
+{\LARGE Decisiones secuenciales y control}\\[6pt]
+{\large\itshape Estudio riguroso — Volumen III}\\[10pt]
+{\color{NavyBlue}\rule{\textwidth}{1.5pt}}\\[1.4cm]
+
+{\large Tratamiento académico de los seis módulos de RL:\\[10pt]}
+\begin{tabular}{rl}
+\textbf{I.}   & Métodos de policy gradient \\[3pt]
+\textbf{II.}  & Diferencias temporales, Q-learning y Bellman \\[3pt]
+\textbf{III.} & Deep Q-Learning y Double Q-Learning \\[3pt]
+\textbf{IV.}  & Actor-Critic \\[3pt]
+\textbf{V.}   & PPO y GRPO \\[3pt]
+\textbf{VI.}  & Offline RL: Conservative Q-Learning \\
+\end{tabular}
+
+\vfill
+{\large\itshape Continuación de los Volúmenes I y II.}\\[2pt]
+{\normalsize Se asume optimización estocástica (Vol.~I, Cap.~4), aproximación universal\\
+(Cap.~1), convoluciones (Cap.~2) y la noción de divergencia (Cap.~6). Énfasis:\\
+teoremas con demostración, derivaciones y algoritmos.}\\[1.2cm]
+{\footnotesize Basado en el temario del \emph{Track de Deep Learning Aplicado} (Colegio de Matemáticas Bourbaki).}
+\end{titlepage}
+
+\setcounter{chapter}{12} % continúa tras el Vol. II (caps. 7–12)
+\tableofcontents
+\cleardoublepage
+
+\chapter*{Nota del Volumen III}
+\addcontentsline{toc}{chapter}{Nota del Volumen III}
+\markboth{Nota del Volumen III}{Nota del Volumen III}
+\noindent El RL cambia el objeto de estudio: ya no aproximamos una función fija a partir de datos i.i.d., sino que
+optimizamos una \emph{política} cuyas decisiones \emph{generan} los datos —rompiendo la hipótesis i.i.d.\ y
+acoplando aprendizaje y exploración. Dos linajes recorren el volumen. El linaje \emph{de valor}
+(Bellman $\to$ TD $\to$ Q-learning $\to$ DQN $\to$ CQL) se apoya en el teorema de punto fijo de Banach: el
+operador de Bellman es una contracción. El linaje \emph{de política}
+(policy gradient $\to$ actor-critic $\to$ TRPO/PPO/GRPO) se apoya en el teorema de policy gradient y en cotas de
+mejora monótona. Ambos confluyen en actor-critic y en el RLHF moderno. La numeración continúa la de los volúmenes
+anteriores (caps.~13--18).
+
+\input{modC1}
+\input{modC2}
+\input{modC3}
+\input{modC4}
+\input{modC5}
+\input{modC6}
+
+\end{document}

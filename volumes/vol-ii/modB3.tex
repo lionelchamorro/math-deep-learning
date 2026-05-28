@@ -1,0 +1,113 @@
+\chapter{Recurrentes y Transformers para series de tiempo}
+\label{ch:transformer}
+
+El Transformer (Vaswani et al.\ 2017) reemplaza la recurrencia del Vol.~I (Cap.~3) por \emph{atención}: en vez de
+comprimir el pasado en un estado, accede a todo el historial en paralelo. El precio es perder el orden, que se
+reinyecta —notablemente— mediante Fourier.
+
+\section{Atención escalada producto-punto}
+
+\begin{definition}[Atención]
+Dadas consultas $Q\in\R^{n\times d_k}$, claves $K\in\R^{m\times d_k}$ y valores $V\in\R^{m\times d_v}$,
+\[
+\mathrm{Attn}(Q,K,V)=\softmax\!\Big(\frac{QK\T}{\sqrt{d_k}}\Big)V .
+\]
+En \emph{self-attention}, $Q,K,V$ son proyecciones lineales de la misma secuencia $X$:
+$Q=XW_Q$, $K=XW_K$, $V=XW_V$.
+\end{definition}
+
+\begin{proposition}[Por qué el factor $1/\sqrt{d_k}$]
+Si las entradas de $q,k\in\R^{d_k}$ son independientes de media $0$ y varianza $1$, entonces
+$\E[q\T k]=0$ y $\Var(q\T k)=d_k$. Sin reescalar, los logits tienen desviación $\sqrt{d_k}$, empujando el softmax
+a regiones saturadas (gradiente $\approx0$). Dividir por $\sqrt{d_k}$ normaliza la varianza a $1$ y preserva
+gradientes útiles.
+\end{proposition}
+
+\begin{proposition}[Equivarianza a permutaciones]
+\label{prop:perm}
+La self-attention (sin codificación posicional) es \emph{permutación-equivariante}: para toda permutación $P$,
+$\mathrm{Attn}(PX)=P\,\mathrm{Attn}(X)$. En consecuencia, \emph{por sí sola no distingue el orden temporal} —es
+un operador sobre \emph{conjuntos}, no sobre secuencias.
+\end{proposition}
+
+\section{Codificación posicional: Fourier reaparece}
+
+Para inyectar orden se suma una codificación posicional. La elección sinusoidal original es, exactamente, una
+base de Fourier sobre la posición:
+\[
+PE_{(\mathrm{pos},2i)}=\sin\!\big(\mathrm{pos}/10000^{2i/d}\big),\qquad
+PE_{(\mathrm{pos},2i+1)}=\cos\!\big(\mathrm{pos}/10000^{2i/d}\big).
+\]
+
+\begin{proposition}[Traslaciones como rotaciones]
+Existe una matriz lineal $R_{\Delta}$ (independiente de la posición) tal que $PE_{\mathrm{pos}+\Delta}=R_\Delta\,PE_{\mathrm{pos}}$.
+Es decir, desplazar la posición es \emph{rotar} la codificación: las relaciones de posición relativa son lineales,
+y la atención puede aprenderlas con proyecciones lineales.
+\end{proposition}
+
+\begin{proof}
+Por pares $(\sin\omega_i\mathrm{pos},\cos\omega_i\mathrm{pos})$ con $\omega_i=10000^{-2i/d}$. Las identidades de
+suma de ángulos dan $\big(\begin{smallmatrix}\sin\omega(\mathrm{pos}+\Delta)\\\cos\omega(\mathrm{pos}+\Delta)\end{smallmatrix}\big)
+=\big(\begin{smallmatrix}\cos\omega\Delta&\sin\omega\Delta\\-\sin\omega\Delta&\cos\omega\Delta\end{smallmatrix}\big)
+\big(\begin{smallmatrix}\sin\omega\mathrm{pos}\\\cos\omega\mathrm{pos}\end{smallmatrix}\big)$, una rotación de
+ángulo $\omega\Delta$ que no depende de $\mathrm{pos}$.
+\end{proof}
+
+\begin{remark}
+Es el mismo principio del Vol.~I, Cap.~2: una simetría (aquí, traslación temporal) se diagonaliza/lineariza en la
+base de Fourier. RoPE (\emph{rotary positional embedding}) lleva esto al límite aplicando la rotación
+directamente sobre $Q,K$, de modo que el producto $q\T k$ depende solo de la posición \emph{relativa}.
+\end{remark}
+
+\section{Atención como suavizado por núcleo}
+
+\begin{proposition}[Atención $=$ Nadaraya--Watson]
+La salida en la consulta $q_i$, $\sum_j \frac{\exp(q_i\T k_j/\sqrt d)}{\sum_{j'}\exp(q_i\T k_{j'}/\sqrt d)}\,v_j$,
+es un estimador de regresión por núcleo (Nadaraya--Watson) con núcleo exponencial
+$\kappa(q,k)=\exp(q\T k/\sqrt d)$: un promedio ponderado de los valores $v_j$ según la afinidad consulta--clave. La
+atención es, pues, suavizado kernelizado con métrica aprendida.
+\end{proposition}
+
+Esta lectura motiva las aproximaciones \emph{lineales}: si $\kappa(q,k)=\langle\varphi(q),\varphi(k)\rangle$ para
+un \emph{feature map} $\varphi$, entonces
+\[
+\mathrm{Attn}(q_i)=\frac{\varphi(q_i)\T\sum_j\varphi(k_j)v_j\T}{\varphi(q_i)\T\sum_j\varphi(k_j)},
+\]
+calculable en $O(n)$ —no $O(n^2)$— precomputando las sumas (Performer/linear attention).
+
+\section{Expresividad y eficiencia}
+
+\begin{theorem}[Universalidad de secuencia a secuencia; Yun et al.\ 2020]
+Los Transformers con codificación posicional son aproximadores universales de funciones continuas
+permutación-\emph{equivariantes} de secuencia a secuencia en norma $\ell_p$ sobre dominios compactos. La
+codificación posicional rompe la equivarianza de \cref{prop:perm} y habilita aproximar funciones
+sensibles al orden.
+\end{theorem}
+
+\begin{remark}[El coste cuadrático y las series largas]
+La self-attention cuesta $O(n^2 d)$ en tiempo y memoria, prohibitivo para series largas. Familias eficientes:
+patrones \emph{dispersos} (Longformer, $O(n)$), proyecciones de bajo rango (Linformer), \emph{ProbSparse}
+(Informer, $O(n\log n)$, selecciona las consultas dominantes) y atención lineal por kernels. Para forecasting,
+los modelos de espacio de estados estructurado (S4/Mamba) recuperan la recurrencia lineal del Vol.~I (Cap.~3)
+computada como una \emph{convolución larga} diagonalizable por FFT, logrando $O(n\log n)$ y memoria de largo
+alcance sin el coste cuadrático.
+\end{remark}
+
+\begin{keybox}[Diseño para series de tiempo]
+Tres decisiones gobiernan un forecaster basado en Transformer: (i) \emph{causalidad} —máscara triangular para no
+mirar el futuro; (ii) \emph{horizonte} —autorregresivo (acumula error, lento) versus multi-horizonte directo
+(predice todo el horizonte de una vez, evita acumulación); (iii) \emph{estacionalidad} —descomposición
+tendencia/estacional (Autoformer) o atención en el dominio de frecuencia (FEDformer), explotando directamente la
+estructura de Fourier de la señal. La normalización de instancia (RevIN) maneja el cambio de distribución
+(\emph{non-stationarity}) entre entrenamiento y predicción.
+\end{keybox}
+
+\begin{algorithm}[H]
+\caption{Bloque Transformer causal (forecasting)}
+\KwIn{secuencia $X\in\R^{n\times d}$}
+$X\gets X+PE$ \quad(codificación posicional)\;
+$A\gets \softmax\big(\mathrm{mask}(QK\T/\sqrt{d_k})\big)V$ \quad(self-attention causal multi-cabeza)\;
+$X\gets \mathrm{LayerNorm}(X+A)$\;
+$X\gets \mathrm{LayerNorm}\big(X+\mathrm{MLP}(X)\big)$\;
+\KwRet{proyección a horizonte $\hat y_{n+1:n+H}$}\;
+\end{algorithm}

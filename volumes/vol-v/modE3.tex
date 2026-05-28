@@ -1,0 +1,70 @@
+\chapter{Node2vec}
+\label{ch:node2vec}
+
+¿Cómo aprender embeddings de nodos sin etiquetas? La idea de DeepWalk/node2vec es tratar los \emph{paseos
+aleatorios} sobre el grafo como ``frases'' y aplicar el aparato de word2vec del Vol.~IV (Cap.~19): la
+co-ocurrencia en paseos juega el papel de la co-ocurrencia en texto.
+
+\section{De los paseos aleatorios a los embeddings}
+
+\begin{definition}[DeepWalk; Perozzi et al.\ 2014]
+Generar muchos paseos aleatorios cortos desde cada nodo; tratar cada paseo como una secuencia de ``palabras''
+(nodos) y entrenar skip-gram (SGNS, Vol.~IV) sobre ventanas de esos paseos. El embedding de un nodo predice sus
+co-ocurrentes en los paseos.
+\end{definition}
+
+\begin{definition}[Node2vec; Grover--Leskovec 2016]
+Generaliza con un paseo \emph{de segundo orden} sesgado por dos parámetros. Habiendo llegado de $t$ a $v$, la
+probabilidad (no normalizada) de ir a $x$ es
+\[
+\alpha_{pq}(t,x)=\begin{cases}
+1/p & \text{si } x=t \quad(\text{retorno}),\\
+1 & \text{si } \mathrm{dist}(t,x)=1 \quad(\text{vecino común}),\\
+1/q & \text{si } \mathrm{dist}(t,x)=2 \quad(\text{alejarse}),
+\end{cases}
+\]
+ponderada por el peso de la arista. El parámetro de \emph{retorno} $p$ y el de \emph{entrada--salida} $q$
+interpolan entre una exploración tipo BFS (captura equivalencia estructural y homofilia local, $q$ grande) y tipo
+DFS (captura comunidades a mayor escala, $q$ chico).
+\end{definition}
+
+\section{Node2vec es factorización implícita de matrices}
+
+Igual que SGNS factoriza la PMI (Vol.~IV, Cap.~19, teorema de Levy--Goldberg), DeepWalk y node2vec
+factorizan implícitamente una matriz construida a partir de la transición del paseo.
+
+\begin{theorem}[NetMF; Qiu et al.\ 2018]
+\label{thm:netmf}
+DeepWalk con ventana $T$ y $b$ negativos es equivalente, en el límite de paseos largos, a factorizar la matriz
+\[
+M=\log\!\Big(\frac{\mathrm{vol}(G)}{b\,T}\Big(\sum_{r=1}^{T}P^{r}\Big)D^{-1}\Big),\qquad P=D^{-1}A,
+\]
+donde $\mathrm{vol}(G)=\sum_i d_i$ y el logaritmo es entrada a entrada (truncado en $\max(\cdot,1)$). Es decir, el
+embedding de nodos es la factorización de bajo rango de una transformación logarítmica de la suma de las primeras
+$T$ potencias de la matriz de transición del paseo aleatorio.
+\end{theorem}
+
+\begin{proof}[Idea]
+La probabilidad de co-ocurrencia nodo--contexto a distancia $\le T$ en un paseo estacionario es, promediando sobre
+las longitudes de la ventana, $\propto \pi_i\sum_{r=1}^T (P^r)_{ij}$ con $\pi_i=d_i/\mathrm{vol}(G)$ la
+estacionaria del paseo (Cap.~26). Sustituyendo esta co-ocurrencia y el marginal en la fórmula PMI de Levy--Goldberg (Vol.~IV, Cap.~19) —válida porque el objetivo subyacente es el mismo SGNS— se obtiene la matriz $M$. La
+factorización por SVD truncada de $M$ recupera (y a menudo mejora) los embeddings de DeepWalk.
+\end{proof}
+
+\begin{keybox}[El patrón se repite]
+Por tercera vez en el estudio, un método de ``embeddings neuronales'' resulta ser factorización de bajo rango de
+una matriz de co-ocurrencia: word2vec factoriza PMI (Vol.~IV, Cap.~19), los topic models factorizan
+coocurrencia término--documento (Vol.~IV, Cap.~21), y node2vec factoriza potencias de la transición del paseo (\cref{thm:netmf}). La diferencia entre los tres está en \emph{qué} matriz de proximidad se factoriza —semántica,
+documental o estructural— y bajo qué geometría. La aleatoriedad del paseo es solo un estimador Monte Carlo de esa
+matriz de proximidad; $p$ y $q$ controlan qué noción de proximidad se enfatiza.
+\end{keybox}
+
+\begin{algorithm}[H]
+\caption{node2vec}
+precomputar probabilidades de transición de segundo orden $\alpha_{pq}$\;
+\For{cada nodo de inicio, $r$ paseos}{
+  generar paseo sesgado de longitud $\ell$ siguiendo $\alpha_{pq}$\;
+}
+entrenar SGNS (Vol.~IV) sobre los paseos con ventana $T$\;
+\KwRet{embeddings de nodos $\{z_v\}$}\;
+\end{algorithm}

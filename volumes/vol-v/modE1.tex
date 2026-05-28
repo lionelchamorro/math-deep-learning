@@ -1,0 +1,79 @@
+\chapter{Preliminares: grafos, ML y bases de conocimiento}
+\label{ch:graphbasics}
+
+\section{Grafos y su espectro}
+
+\begin{definition}[Grafo]
+Un grafo $G=(V,E)$ tiene nodos $V$ ($\abs V=n$) y aristas $E\subseteq V\times V$, posiblemente dirigidas y
+ponderadas. Su matriz de adyacencia $A\in\R^{n\times n}$ tiene $A_{ij}=w_{ij}$; el grado es $d_i=\sum_j A_{ij}$ y
+$D=\diag(d)$. Un \emph{paseo} de longitud $k$ es una secuencia de aristas consecutivas; $(A^k)_{ij}$ cuenta los
+paseos de longitud $k$ entre $i$ y $j$.
+\end{definition}
+
+La teoría espectral de grafos —el espectro de $A$ y del Laplaciano $L=D-A$ (Vol.~II, Cap.~7)— es el aparato
+central del volumen. Un resultado fundamental conecta el segundo autovalor del Laplaciano con la estructura de
+``cuellos de botella'' del grafo.
+
+\begin{definition}[Conectividad algebraica]
+El menor autovalor de $L$ es $\lambda_1=0$ (autovector $\mathbf 1$). El segundo, $\lambda_2$, es la
+\emph{conectividad algebraica} (valor de Fiedler); $\lambda_2>0$ sii $G$ es conexo, y su autovector (de Fiedler)
+da el corte espectral.
+\end{definition}
+
+\begin{theorem}[Desigualdad de Cheeger (versión grafos)]
+\label{thm:cheeger}
+Sea la \emph{constante de Cheeger} (conductancia) $h(G)=\min_{S:\,\abs S\le n/2}\dfrac{\abs{\partial S}}{\abs S}$,
+con $\partial S$ las aristas que cruzan el corte $S$. Para el Laplaciano normalizado $\mathcal L$ con segundo
+autovalor $\lambda_2$,
+\[
+\frac{\lambda_2}{2}\ \le\ h(G)\ \le\ \sqrt{2\lambda_2}.
+\]
+\end{theorem}
+
+\begin{proof}[Idea]
+La cota inferior $\lambda_2/2\le h$ surge del cociente de Rayleigh: $\lambda_2=\min_{x\perp\mathbf 1}\frac{x\T\mathcal L x}{x\T x}$,
+y evaluar en el indicador (relajado) de un corte da una energía $\ge$ proporción de aristas cortadas. La cota
+superior $h\le\sqrt{2\lambda_2}$ es constructiva: a partir del autovector de Fiedler se obtiene, por un argumento
+de \emph{sweep} (ordenar nodos por su valor y elegir el mejor corte umbral), un conjunto con conductancia acotada
+por $\sqrt{2\lambda_2}$.
+\end{proof}
+
+\begin{keybox}[Por qué importa Cheeger]
+La desigualdad ata una cantidad \emph{espectral} (computable por álgebra lineal, $\lambda_2$) a una
+\emph{combinatoria} (la peor partición, cuya búsqueda exacta es \textsf{NP}-difícil). Es el fundamento del
+\emph{spectral clustering}: agrupar nodos por los autovectores bajos del Laplaciano aproxima el corte mínimo
+normalizado. También gobierna la \emph{velocidad de mezcla} de los paseos aleatorios (Cap.~26) y diagnostica el
+\emph{oversmoothing} de las GNN (Vol.~II): un $\lambda_2$ pequeño $=$ cuello de botella $=$ difusión lenta.
+\end{keybox}
+
+\section{Modelos de grafos aleatorios}
+
+\begin{itemize}
+\item \textbf{Erdős--Rényi} $G(n,p)$: cada arista presente con probabilidad $p$ independiente. Grado $\sim$
+Binomial$(n-1,p)\approx$ Poisson; transición de fase brusca a la conectividad en $p\sim\log n/n$. Es el ``gas
+ideal'' de los grafos: analizable pero poco realista.
+\item \textbf{Configuration model}: fija la secuencia de grados y conecta semiaristas al azar; modelo nulo para
+contrastar estructura observada.
+\item \textbf{Barabási--Albert} (\emph{preferential attachment}): los nuevos nodos se conectan a nodos existentes
+con probabilidad proporcional a su grado, generando una distribución de grados de \emph{ley de potencias}
+$\Prob(d)\propto d^{-3}$ —los grafos reales (web, citas, redes sociales) son \emph{scale-free}, con pocos
+\emph{hubs} de grado altísimo.
+\end{itemize}
+
+\section{Grafos de conocimiento y tareas de ML}
+
+\begin{definition}[Knowledge graph / property graph]
+Un grafo de conocimiento codifica hechos como tripletas $(h, r, t)$ —cabeza, relación, cola— p.\,ej.\
+(\textsf{Jordan}, \textsf{jugó\_en}, \textsf{Bulls}). El modelo de \emph{property graph} (Neo4j) generaliza:
+nodos y aristas con \emph{tipos} y \emph{propiedades} clave--valor, consultable con lenguajes de patrones
+(Cypher). Es el sustrato de la desambiguación colectiva del Vol.~IV (Cap.~22).
+\end{definition}
+
+Las tres tareas canónicas de aprendizaje sobre grafos, que recorren el volumen:
+\begin{enumerate}
+\item \textbf{Clasificación de nodos} (¿qué es este nodo?): semi-supervisada, vía GNN (Vol.~II, Cap.~7).
+\item \textbf{Predicción de enlaces} (¿existe esta arista?): recomendación, completado de KG; vía autoencoders de
+grafos (Cap.~29).
+\item \textbf{Clasificación de grafos} (¿qué representa este grafo?): moléculas, programas; vía \emph{pooling} de
+representaciones de nodos.
+\end{enumerate}

@@ -1,0 +1,96 @@
+\chapter{RAG y agentes}
+\label{ch:rag}
+
+Los dos paradigmas que extienden un LLM más allá de sus pesos: \emph{recuperar} conocimiento externo (RAG) y
+\emph{actuar} sobre el mundo mediante herramientas (agentes). Ambos reconectan el NLP con capítulos anteriores
+—recuperación contrastiva (Vol.~II) y control secuencial (Vol.~III).
+
+\section{Retrieval-Augmented Generation}
+
+\begin{definition}[RAG; Lewis et al.\ 2020]
+RAG modela la generación marginalizando sobre documentos recuperados $z$ de un corpus:
+\[
+p(y\mid x)=\sum_{z\in\mathcal Z_{\text{top-}k}} \underbrace{p_\eta(z\mid x)}_{\text{recuperador}}\ \underbrace{p_\theta(y\mid x,z)}_{\text{generador}},
+\]
+donde el recuperador selecciona los $k$ documentos más relevantes y el generador condiciona en ellos. En la
+variante \emph{token-level}, la marginalización se hace por token; en \emph{fusion-in-decoder}, el decoder atiende
+(Vol.~II, Cap.~9) conjuntamente a los $k$ documentos codificados.
+\end{definition}
+
+\begin{remark}[Por qué RAG]
+Desacopla \emph{conocimiento} (en el índice, actualizable sin reentrenar) de \emph{competencia lingüística} (en
+los pesos). Mitiga alucinaciones (el modelo cita fuentes), permite atribución, y escala el conocimiento sin escalar
+parámetros —complementario a las leyes de escala del Cap.~20.
+\end{remark}
+
+\section{Recuperación densa y búsqueda por producto interno}
+
+\begin{definition}[Dual encoder / dense retrieval]
+Un codificador de consultas $f$ y uno de documentos $g$ mapean a un espacio común; la relevancia es el producto
+interno $s(x,z)=f(x)\T g(z)$. La recuperación es \emph{maximum inner product search} (MIPS):
+$\argmax_{z}f(x)\T g(z)$, resuelta aproximadamente en tiempo sublineal por índices de vecinos aproximados (HNSW,
+IVF-PQ).
+\end{definition}
+
+\begin{proposition}[Entrenamiento contrastivo del recuperador]
+El dual encoder se entrena con la pérdida InfoNCE del Vol.~II (Cap.~10):
+\[
+\mathcal L=-\log\frac{e^{f(x)\T g(z^+)/\tau}}{e^{f(x)\T g(z^+)/\tau}+\sum_{z^-}e^{f(x)\T g(z^-)/\tau}},
+\]
+con $z^+$ el documento relevante y $z^-$ negativos (en-batch o \emph{hard negatives}). Por el teorema de InfoNCE
+(Vol.~II), esto maximiza una cota inferior de la información mutua $I(\text{consulta};\text{documento})$,
+aprendiendo justamente la geometría que hace efectiva la búsqueda MIPS.
+\end{proposition}
+
+\begin{remark}[MIPS y la reducción a vecino más cercano]
+MIPS no es directamente búsqueda por distancia (el producto interno no es una métrica), pero se reduce a
+búsqueda del vecino más cercano euclídeo aumentando los vectores con una coordenada extra
+($\tilde z=[g(z);\sqrt{M^2-\norm{g(z)}^2}]$, $\tilde x=[f(x);0]$), permitiendo usar índices ANN estándar.
+\end{remark}
+
+\section{Agentes: política sobre un espacio de acciones aumentado}
+
+\begin{definition}[Agente LLM]
+Un agente intercala razonamiento y acción (patrón \emph{ReAct}): en cada paso observa, genera un pensamiento,
+emite una \emph{acción} (llamada a herramienta: buscar, ejecutar código, consultar API) y recibe una observación.
+Formalmente es una política $\pi_\theta(a_t\mid h_t)$ sobre el historial $h_t=(o_1,a_1,\dots,o_t)$, donde el espacio
+de acciones $\mathcal A$ se \emph{aumenta} con las herramientas además de emitir tokens.
+\end{definition}
+
+\begin{keybox}[El agente es un POMDP, y el LLM su política]
+La formalización cierra el arco con el Vol.~III: un agente con herramientas es un \emph{Partially Observable
+Markov Decision Process}. El estado del mundo no se observa directamente —solo a través de las observaciones que
+devuelven las herramientas— y el historial $h_t$ es el \emph{estado de creencia} (belief state). El LLM es la
+política $\pi_\theta(a_t\mid h_t)$; las recompensas son escasas y terminales (¿se resolvió la tarea?). Por eso el
+entrenamiento de agentes converge a las técnicas del Vol.~III: GRPO/PPO (Cap.~17) sobre trayectorias de
+herramientas, con recompensa verificable. La diferencia con un MDP estándar es que la ``dinámica'' incluye un
+entorno externo no diferenciable —exactamente el régimen donde el policy gradient (Vol.~III, Cap.~13), y no la
+reparametrización, es el estimador correcto.
+\end{keybox}
+
+\begin{algorithm}[H]
+\caption{Bucle de un agente (ReAct con herramientas)}
+\KwIn{objetivo $x$; conjunto de herramientas $\mathcal T$}
+$h\gets x$\;
+\Repeat{acción $=$ \emph{finalizar} o se agota el presupuesto}{
+  $(\text{pensamiento},a)\sim\pi_\theta(\cdot\mid h)$ \quad(razonar y elegir acción/herramienta)\;
+  \eIf{$a$ es llamada a herramienta $\tau\in\mathcal T$}{
+    $o\gets \tau(\text{argumentos})$ \quad(p.\,ej.\ recuperación RAG, ejecución de código)\;
+    $h\gets h\,\Vert\,(\text{pensamiento},a,o)$\;
+  }{
+    devolver respuesta final\;
+  }
+}
+\end{algorithm}
+
+\section*{Cierre del Volumen IV}
+\addcontentsline{toc}{section}{Cierre del Volumen IV}
+
+El NLP recorrido aquí descansa sobre dos operaciones recurrentes. La primera es \emph{factorizar coocurrencia}:
+embeddings (\cref{thm:levy}), LSA, NMF y topic models (\cref{thm:nmf,thm:lda}) son, todos, descomposiciones de
+bajo rango de matrices de conteo bajo distintas geometrías. La segunda es \emph{estimar una condicional}:
+el modelado del lenguaje (factorización autorregresiva), el CRF (\cref{thm:crf}) y el alineamiento RLHF/DPO
+(\cref{thm:dpo}) parametrizan $p(\text{salida}\mid\text{contexto})$ con creciente sofisticación. RAG y agentes
+extienden el contexto al mundo —recuperando con búsqueda contrastiva (Vol.~II) y actuando como políticas de un
+POMDP (Vol.~III). Resta un único volumen, sobre la estructura que ha aparecido como telón de fondo en la
+desambiguación colectiva (\cref{thm:collective}) y en la recuperación: los grafos.

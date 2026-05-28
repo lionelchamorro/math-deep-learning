@@ -1,0 +1,142 @@
+\chapter{Optimización en redes densas y cómputo en GPU}
+\label{ch:opt}
+
+\section{El problema y el estimador estocástico del gradiente}
+
+Se minimiza el riesgo empírico $\widehat L(\theta)=\frac1m\sum_{i=1}^m \ell_i(\theta)$. El descenso por gradiente
+estocástico (SGD) usa un minibatch $B$:
+\[
+\theta_{t+1}=\theta_t-\eta_t\, g_t,\qquad g_t=\frac1{|B|}\sum_{i\in B}\nabla\ell_i(\theta_t),\qquad \E[g_t]=\nabla\widehat L(\theta_t).
+\]
+El estimador es \emph{insesgado}; su varianza $\propto 1/|B|$ es el motor del ruido que, paradójicamente, ayuda a
+escapar de puntos silla (\cref{sec:saddle}).
+
+\section{Convergencia: caso convexo}
+
+\begin{theorem}[GD en convexo $\beta$-suave: tasa $O(1/t)$]
+\label{thm:gd-convex}
+Sea $f$ convexa y $\beta$-suave ($\nabla f$ es $\beta$-Lipschitz). El descenso por gradiente con paso
+$\eta=1/\beta$ cumple
+\[
+f(\theta_t)-f^\star\le\frac{\beta\,\norm{\theta_0-\theta^\star}^2}{2t}.
+\]
+\end{theorem}
+
+\begin{proof}
+$\beta$-suavidad da la cota cuadrática $f(\theta_{t+1})\le f(\theta_t)-\tfrac1{2\beta}\norm{\nabla f(\theta_t)}^2$
+(decrecimiento suficiente con $\eta=1/\beta$). Convexidad da
+$f(\theta_t)-f^\star\le\nabla f(\theta_t)\T(\theta_t-\theta^\star)$. Combinando con la identidad
+$\norm{\theta_{t+1}-\theta^\star}^2=\norm{\theta_t-\theta^\star}^2-\tfrac2\beta\nabla f(\theta_t)\T(\theta_t-\theta^\star)+\tfrac1{\beta^2}\norm{\nabla f(\theta_t)}^2$
+se obtiene $f(\theta_{t+1})-f^\star\le \tfrac{\beta}{2}\big(\norm{\theta_t-\theta^\star}^2-\norm{\theta_{t+1}-\theta^\star}^2\big)$.
+Telescopando y usando monotonía de $f(\theta_t)$ se concluye.
+\end{proof}
+
+\begin{theorem}[Fuertemente convexo: tasa lineal]
+Si además $f$ es $\mu$-fuertemente convexa, GD con $\eta=1/\beta$ contrae linealmente:
+$\norm{\theta_t-\theta^\star}^2\le\big(1-\mu/\beta\big)^{t}\norm{\theta_0-\theta^\star}^2$. El número de
+condición $\kappa=\beta/\mu$ gobierna la velocidad.
+\end{theorem}
+
+\begin{theorem}[Robbins–Monro / SGD]
+\label{thm:rm}
+Con gradientes insesgados de varianza acotada y pasos que cumplen $\sum_t\eta_t=\infty$,
+$\sum_t\eta_t^2<\infty$, SGD converge (c.s. y en media) a un minimizador en el caso convexo. La tasa óptima en
+convexo no suave es $O(1/\sqrt t)$ (promediando iterados, Polyak–Ruppert) y $O(1/t)$ en fuertemente convexo.
+\end{theorem}
+
+\section{Aceleración y métodos adaptativos}
+
+\begin{theorem}[Cota inferior y aceleración de Nesterov]
+Para métodos de primer orden sobre la clase convexa $\beta$-suave, ningún algoritmo que use solo combinaciones
+lineales de gradientes pasados puede garantizar mejor que $\Omega(\beta\norm{\theta_0-\theta^\star}^2/t^2)$. El
+método acelerado de Nesterov \emph{alcanza} $O(1/t^2)$ y es por tanto óptimo:
+\[
+\theta_{t+1}=y_t-\eta\nabla f(y_t),\qquad y_{t+1}=\theta_{t+1}+\tfrac{t}{t+3}(\theta_{t+1}-\theta_t).
+\]
+\end{theorem}
+
+\noindent\textbf{Heavy ball (Polyak).} $v_{t+1}=\mu v_t-\eta\nabla f(\theta_t)$, $\theta_{t+1}=\theta_t+v_{t+1}$:
+filtra el ruido y acelera en valles mal condicionados.
+
+\noindent\textbf{Adaptativos.} AdaGrad escala por la raíz de la suma acumulada de gradientes al cuadrado
+(garantía de \emph{regret} $O(\sqrt T)$ en línea); RMSProp usa media móvil; \textbf{Adam} combina momento y
+escala adaptativa:
+\[
+m_t=\beta_1 m_{t-1}+(1-\beta_1)g_t,\quad v_t=\beta_2 v_{t-1}+(1-\beta_2)g_t^2,\quad
+\theta_{t+1}=\theta_t-\eta\,\frac{\hat m_t}{\sqrt{\hat v_t}+\epsilon},
+\]
+con corrección de sesgo $\hat m_t=m_t/(1-\beta_1^t)$, $\hat v_t=v_t/(1-\beta_2^t)$.
+
+\begin{theorem}[Adam puede no converger; Reddi et al. 2018]
+Existe un problema de optimización convexa en línea donde Adam tiene \emph{regret} lineal (no converge al óptimo),
+porque su matriz de preacondicionamiento efectiva $\Gamma_t=\sqrt{\hat v_t}/\eta - \sqrt{\hat v_{t-1}}/\eta$ puede
+ser indefinida. La corrección \emph{AMSGrad} (tomar $\hat v_t=\max(\hat v_{t-1},v_t)$, monótona) restaura la
+convergencia.
+\end{theorem}
+
+\section{El paisaje no convexo: puntos silla}
+\label{sec:saddle}
+
+\begin{theorem}[SGD encuentra puntos estacionarios]
+Sea $f$ $\beta$-suave (posiblemente no convexa), con gradiente estocástico insesgado de varianza $\le\varsigma^2$.
+SGD con paso constante $\eta=O(\epsilon^2)$ alcanza $\min_{t\le T}\E\norm{\nabla f(\theta_t)}^2\le\epsilon^2$ en
+$T=O(1/\epsilon^4)$ iteraciones (y GD determinista en $O(1/\epsilon^2)$).
+\end{theorem}
+
+\begin{theorem}[Escape de puntos silla; Ge et al. 2015, Lee et al. 2016]
+Si $f$ satisface la propiedad de \emph{strict saddle} (en todo punto crítico, o el Hessiano es definido positivo,
+o tiene un autovalor negativo), entonces: (i) GD con inicialización aleatoria evita los puntos silla casi seguramente
+y converge a un mínimo local; (ii) SGD con ruido isotrópico escapa de silla en tiempo polinomial. El ruido del
+minibatch cumple este rol en la práctica.
+\end{theorem}
+
+\begin{remark}
+En redes profundas, los puntos críticos de alto error son típicamente sillas, no mínimos
+(Dauphin et al. 2014): la maldición de la dimensión juega \emph{a favor}, pues un mínimo local exige que los
+$\dim\theta$ autovalores del Hessiano sean positivos, evento raro lejos del óptimo.
+\end{remark}
+
+\section{Inicialización: propagación de varianza}
+
+\begin{theorem}[Glorot/He]
+\label{thm:init}
+Considérese la propagación directa $z^\ell=W_\ell a^{\ell-1}$ con $W_\ell$ de entradas i.i.d.\ de media $0$ y
+varianza $v_\ell$, y $a^{\ell-1}$ de varianza $s_{\ell-1}$ aproximadamente independiente de $W_\ell$. Entonces
+$\Var(z^\ell)\approx n_{\ell-1}\,v_\ell\,s_{\ell-1}$. Para preservar la varianza capa a capa:
+\[
+\text{(lineal/tanh, Glorot)}\quad v_\ell=\frac{1}{n_{\ell-1}}\ \text{(o }\tfrac{2}{n_{\ell-1}+n_\ell}\text{)};
+\qquad
+\text{(ReLU, He)}\quad v_\ell=\frac{2}{n_{\ell-1}},
+\]
+el factor $2$ en ReLU compensa que la activación anula la mitad de las entradas
+($\E[\sigma(z)^2]=\tfrac12\Var(z)$ para $z$ simétrica).
+\end{theorem}
+
+\noindent\textbf{Batch normalization.} Normaliza $\hat z=(z-\mu_B)/\sqrt{\sigma_B^2+\epsilon}$ y reescala
+$\gamma\hat z+\beta$. Más que ``reducir el \emph{internal covariate shift}'', su efecto demostrado
+(Santurkar et al. 2018) es \emph{suavizar el paisaje} —reduce la constante de Lipschitz efectiva de la
+pérdida y del gradiente— permitiendo pasos mayores y entrenamiento estable.
+
+\section{Cómputo en GPU: el modelo \emph{roofline}}
+
+El cuello de botella del forward/backward es la multiplicación de matrices (GEMM, BLAS-3). La GPU es un
+acelerador SIMT con miles de hilos; su rendimiento se modela por el \emph{roofline}:
+\[
+\text{rendimiento alcanzable}=\min\big(\underbrace{\text{pico FLOP/s}}_{\text{compute-bound}},\ \underbrace{\text{intensidad aritmética}\times\text{ancho de banda}}_{\text{memory-bound}}\big),
+\]
+donde la \emph{intensidad aritmética} es FLOPs por byte movido. GEMM tiene alta intensidad ($O(n)$ FLOPs por dato
+para $n\times n$) y es \emph{compute-bound}: por eso conviene maximizar el tamaño de batch/matriz, usar
+precisión mixta (FP16/BF16 con acumulación FP32) y \emph{fusionar} operaciones para no saturar el ancho de banda
+de memoria. El paralelismo de datos replica el modelo y promedia gradientes (all-reduce); el de modelo particiona
+las capas.
+
+\begin{algorithm}[H]
+\caption{Adam (con corrección de sesgo)}
+inicializar $\theta_0$, $m_0=v_0=0$\;
+\For{$t=1,2,\dots$}{
+  $g_t\gets \nabla\widehat L_{B}(\theta_{t-1})$\;
+  $m_t\gets\beta_1 m_{t-1}+(1-\beta_1)g_t$;\quad $v_t\gets\beta_2 v_{t-1}+(1-\beta_2)g_t^2$\;
+  $\hat m_t\gets m_t/(1-\beta_1^t)$;\quad $\hat v_t\gets v_t/(1-\beta_2^t)$\;
+  $\theta_t\gets\theta_{t-1}-\eta\,\hat m_t/(\sqrt{\hat v_t}+\epsilon)$\;
+}
+\end{algorithm}

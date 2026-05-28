@@ -1,0 +1,96 @@
+\chapter{Fine-tuning y RLHF}
+\label{ch:rlhf}
+
+\section{Adaptación eficiente: LoRA}
+
+Reentrenar todos los parámetros de un LLM por tarea es caro. \emph{Low-Rank Adaptation} (Hu et al.\ 2021) explota
+que la \emph{actualización} de fine-tuning vive, empíricamente, en un subespacio de baja dimensión.
+
+\begin{definition}[LoRA]
+Para una matriz de pesos preentrenada $W_0\in\R^{d\times d}$, se congela $W_0$ y se aprende una corrección de bajo
+rango $\Delta W=BA$ con $B\in\R^{d\times r}$, $A\in\R^{r\times d}$, $r\ll d$:
+\[
+h=W_0 x+\Delta W x=W_0 x+B A x,
+\]
+reduciendo los parámetros entrenables de $d^2$ a $2dr$. Se inicializa $B=0$ (la adaptación arranca en la identidad).
+\end{definition}
+
+\begin{remark}[Por qué funciona]
+La hipótesis es que la matriz de adaptación $\Delta W$ tiene \emph{rango intrínseco} bajo: el ajuste a una tarea
+nueva no requiere reorientar todo el espacio de representación, sino una corrección en pocas direcciones (eco de
+Eckart--Young, Vol.~I, Cap.~5). Esto conecta con la observación de Aghajanyan et al.\ de que el fine-tuning tiene
+baja \emph{dimensión intrínseca}: existe un subespacio de dimensión $\ll d^2$ en el que ocurre casi toda la
+adaptación.
+\end{remark}
+
+\section{El pipeline RLHF}
+
+Alinear un LLM con preferencias humanas tiene tres etapas: \emph{(1)} \emph{Supervised fine-tuning} (SFT) sobre
+demostraciones; \emph{(2)} entrenar un \emph{reward model} $r_\phi$ a partir de comparaciones humanas; \emph{(3)}
+optimizar la política con RL (PPO, Vol.~III, Cap.~17) maximizando la recompensa con una penalización KL al modelo
+SFT de referencia.
+
+\begin{definition}[Modelo de preferencias Bradley--Terry]
+Dadas dos respuestas $y_w$ (preferida) e $y_l$ (rechazada) a un prompt $x$, el modelo Bradley--Terry postula
+\[
+\Prob(y_w\succ y_l\mid x)=\sigma\big(r(x,y_w)-r(x,y_l)\big).
+\]
+El reward model se ajusta por máxima verosimilitud: $\min_\phi-\E_{(x,y_w,y_l)}\big[\log\sigma(r_\phi(x,y_w)-r_\phi(x,y_l))\big]$.
+\end{definition}
+
+El objetivo de la etapa 3 es
+\[
+\max_\pi\ \E_{x,\,y\sim\pi(\cdot\mid x)}\big[r_\phi(x,y)\big]-\beta\,\KL\big(\pi(\cdot\mid x)\,\|\,\pi_{\text{ref}}(\cdot\mid x)\big).
+\]
+
+\section{DPO: del RL a una pérdida supervisada}
+
+El bucle de RL (muestrear, puntuar con $r_\phi$, PPO) es inestable y costoso. DPO (Rafailov et al.\ 2023) lo
+elimina con una observación analítica.
+
+\begin{theorem}[Política óptima del objetivo KL-regularizado]
+\label{thm:dpo-opt}
+El maximizador del objetivo de la etapa 3 tiene forma cerrada:
+\[
+\pi^\star(y\mid x)=\frac{1}{Z(x)}\,\pi_{\text{ref}}(y\mid x)\,\exp\!\Big(\tfrac1\beta r(x,y)\Big),\qquad
+Z(x)=\sum_y\pi_{\text{ref}}(y\mid x)\exp\!\big(\tfrac1\beta r(x,y)\big).
+\]
+\end{theorem}
+
+\begin{proof}
+El objetivo por prompt es $\E_{y\sim\pi}[r(x,y)]-\beta\KL(\pi\|\pi_{\text{ref}})$. Reescribiéndolo,
+\[
+=-\beta\,\KL\!\Big(\pi(\cdot\mid x)\ \Big\|\ \tfrac{1}{Z(x)}\pi_{\text{ref}}(\cdot\mid x)e^{r(x,y)/\beta}\Big)+\beta\log Z(x),
+\]
+donde $Z(x)$ no depende de $\pi$. Como la $\KL$ es $\ge0$ y nula sii los argumentos coinciden, el máximo se alcanza
+en $\pi^\star\propto\pi_{\text{ref}}\,e^{r/\beta}$.
+\end{proof}
+
+\begin{theorem}[Pérdida DPO]
+\label{thm:dpo}
+Despejando la recompensa de \cref{thm:dpo-opt}, $r(x,y)=\beta\log\frac{\pi^\star(y\mid x)}{\pi_{\text{ref}}(y\mid x)}+\beta\log Z(x)$,
+y sustituyendo en el modelo Bradley--Terry, el término $\beta\log Z(x)$ \emph{se cancela} (aparece en ambas
+respuestas) y la verosimilitud de preferencias se vuelve función directa de la política:
+\[
+\mathcal L_{\mathrm{DPO}}(\theta)=-\E_{(x,y_w,y_l)}\Big[\log\sigma\Big(\beta\log\tfrac{\pi_\theta(y_w\mid x)}{\pi_{\text{ref}}(y_w\mid x)}-\beta\log\tfrac{\pi_\theta(y_l\mid x)}{\pi_{\text{ref}}(y_l\mid x)}\Big)\Big].
+\]
+Optimizar esto entrena la política \emph{directamente} sobre las preferencias, sin reward model explícito ni bucle
+de RL.
+\end{theorem}
+
+\begin{proof}
+La recompensa implícita es $\hat r_\theta(x,y)=\beta\log\frac{\pi_\theta(y\mid x)}{\pi_{\text{ref}}(y\mid x)}+\beta\log Z(x)$.
+En $\hat r(x,y_w)-\hat r(x,y_l)$ el sumando $\beta\log Z(x)$ se cancela. Sustituyendo la diferencia en la
+log-verosimilitud Bradley--Terry $\log\sigma(\hat r(x,y_w)-\hat r(x,y_l))$ se obtiene el enunciado. Así la
+política \emph{es} su propio reward model.
+\end{proof}
+
+\begin{keybox}[La elegancia de DPO]
+DPO muestra que el objetivo RL-con-KL de RLHF y un objetivo de \emph{clasificación de preferencias} son
+matemáticamente equivalentes: el problema de RL tenía una solución cerrada (\cref{thm:dpo-opt}) que, reinyectada en
+Bradley--Terry, da una pérdida supervisada. El costo: DPO optimiza sobre el dataset \emph{fijo} de preferencias
+(off-policy), mientras que PPO/GRPO (Vol.~III, Cap.~17) muestrean \emph{on-policy} y pueden explorar respuestas
+nuevas con un verificador o reward model —ventaja decisiva en tareas de razonamiento con recompensa verificable.
+La elección entre DPO y PPO/GRPO es, una vez más, el compromiso entre simplicidad off-policy y exploración
+on-policy del Vol.~III.
+\end{keybox}

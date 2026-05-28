@@ -1,0 +1,91 @@
+\chapter{Factorización de matrices frente a topic modeling}
+\label{ch:topic}
+
+Dos maneras de descubrir estructura latente en una colección de documentos: \emph{álgebra lineal} (factorizar la
+matriz término--documento) y \emph{modelado probabilístico} (postular un proceso generativo de tópicos). El
+capítulo muestra que convergen.
+
+\section{LSA: factorización por SVD}
+
+\begin{definition}[Latent Semantic Analysis]
+Sea $X\in\R^{V\times D}$ la matriz término--documento (o su ponderación tf--idf). LSA toma la SVD truncada
+$X\approx U_k\Sigma_k V_k\T$; las filas de $U_k\Sigma_k$ son embeddings de términos y las de $V_k\Sigma_k$ de
+documentos, en un espacio latente de $k$ ``conceptos''.
+\end{definition}
+
+Por Eckart--Young--Mirsky (Vol.~I, Cap.~5), $U_k\Sigma_k V_k\T$ es la mejor aproximación de rango $k$ en norma de
+Frobenius: LSA es óptima como compresión lineal. Su defecto es interpretabilidad —los factores tienen signos
+arbitrarios y no son ``tópicos'' en sentido probabilístico.
+
+\section{NMF: factorización no negativa}
+
+\begin{definition}[Nonnegative Matrix Factorization; Lee--Seung 1999]
+Dado $X\ge0$, hallar $W\ge0$ ($V\times k$) y $H\ge0$ ($k\times D$) que minimicen $\norm{X-WH}_F^2$ (o la
+divergencia de Kullback--Leibler generalizada). La no negatividad fuerza una representación \emph{aditiva por
+partes}: cada documento es una suma —no una cancelación— de tópicos.
+\end{definition}
+
+\begin{theorem}[Reglas multiplicativas; Lee--Seung]
+\label{thm:nmf}
+Las actualizaciones
+\[
+H\leftarrow H\odot\frac{W\T X}{W\T W H},\qquad W\leftarrow W\odot\frac{X H\T}{W H H\T}
+\]
+(división y producto elemento a elemento) no aumentan $\norm{X-WH}_F^2$ y preservan la no negatividad.
+\end{theorem}
+
+\begin{proof}[Idea]
+Son descenso por gradiente con un paso adaptativo elegido para que el término sustractivo se cancele, dejando una
+actualización puramente multiplicativa. La monotonía se prueba construyendo una \emph{función auxiliar}
+$G(h,h^t)\ge F(h)$ con $G(h^t,h^t)=F(h^t)$ (técnica de mayorización--minimización, MM) cuyo minimizador es la
+regla multiplicativa; minimizar $G$ garantiza $F(h^{t+1})\le F(h^t)$.
+\end{proof}
+
+\section{LDA: el modelo generativo de tópicos}
+
+\begin{definition}[Latent Dirichlet Allocation; Blei et al.\ 2003]
+Cada documento $d$ tiene una mezcla de tópicos $\theta_d\sim\mathrm{Dir}(\alpha)$; cada tópico $z$ una
+distribución sobre palabras $\beta_z\sim\mathrm{Dir}(\eta)$. Cada palabra se genera eligiendo un tópico
+$z_{dn}\sim\mathrm{Mult}(\theta_d)$ y luego $w_{dn}\sim\mathrm{Mult}(\beta_{z_{dn}})$. La verosimilitud marginal
+\[
+p(w\mid\alpha,\eta)=\int\prod_d p(\theta_d\mid\alpha)\prod_n\sum_{z_{dn}}p(z_{dn}\mid\theta_d)p(w_{dn}\mid\beta_{z_{dn}})\,\dd\theta\,\dd\beta
+\]
+es intratable (acopla $\theta$ y $\beta$ vía la suma sobre $z$).
+\end{definition}
+
+\begin{theorem}[Inferencia variacional para LDA]
+\label{thm:lda}
+Con una familia variacional factorizada (mean-field) $q(\theta,z)=q(\theta\mid\gamma)\prod_n q(z_n\mid\phi_n)$, el
+ELBO (Vol.~I, Cap.~5; Vol.~II, Cap.~8) $\log p(w)\ge\E_q[\log p(w,\theta,z)]-\E_q[\log q]$ se maximiza por
+\emph{coordinate ascent}, con actualizaciones en forma cerrada por conjugación Dirichlet--multinomial:
+\[
+\phi_{n,z}\propto\beta_{z,w_n}\exp\big(\E_q[\log\theta_z]\big),\qquad
+\gamma_z=\alpha_z+\sum_n\phi_{n,z},
+\]
+donde $\E_q[\log\theta_z]=\psi(\gamma_z)-\psi(\sum_{z'}\gamma_{z'})$ ($\psi$ la digamma).
+\end{theorem}
+
+\begin{proof}[Idea]
+Es el algoritmo general de mean-field: para cada factor, la actualización óptima es
+$\log q^\star(\cdot)=\E_{q(\text{resto})}[\log p(w,\theta,z)]+\text{cte}$. La conjugación
+Dirichlet--multinomial hace que estas esperanzas tengan forma cerrada (involucran la digamma por la derivada del
+log de la normalizadora de la Dirichlet). Alternar $\phi$ y $\gamma$ es ascenso por coordenadas sobre el ELBO,
+que converge a un óptimo local.
+\end{proof}
+
+\begin{remark}[Gibbs colapsado]
+La alternativa es muestreo: \emph{collapsed Gibbs} integra analíticamente $\theta,\beta$ (de nuevo por
+conjugación) y muestrea solo las asignaciones $z_{dn}$ con
+$\Prob(z_{dn}=z\mid\cdot)\propto\frac{n_{d,z}^{\neg dn}+\alpha}{\cdot}\cdot\frac{n_{z,w}^{\neg dn}+\eta}{\cdot}$,
+producto de ``cuánto le gusta este tópico al documento'' por ``cuánto le gusta esta palabra al tópico''. Simple y
+sorprendentemente eficaz.
+\end{remark}
+
+\begin{keybox}[¿Factorización o probabilidad?]
+pLSA (la versión sin priors de LDA) es \emph{equivalente} a NMF bajo la divergencia KL: ambos factorizan la matriz
+de coocurrencia en $W H$ no negativas. LDA añade priors Dirichlet que regularizan (evitan el sobreajuste de pLSA)
+y dan un modelo generativo completo. La moraleja del módulo —y eco del Cap.~19 (\cref{thm:levy})— es que
+\emph{descubrir tópicos es factorizar una matriz de coocurrencia}; la diferencia entre LSA, NMF y LDA está en la
+geometría impuesta (subespacio ortogonal, cono no negativo, símplex probabilístico) y en si se regulariza con
+priors.
+\end{keybox}

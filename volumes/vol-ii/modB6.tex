@@ -1,0 +1,164 @@
+\chapter{Modelos de difusión para GenAI}
+\label{ch:diffusion}
+
+Los modelos de difusión son el punto de convergencia del Volumen: un VAE jerárquico (Cap.~5 del Vol.~I) cuyo
+codificador es un proceso estocástico fijo (Cap.~3 del Vol.~I), entrenado estimando el \emph{score}
+$\nabla\log p$ —la dirección del denoising autoencoder. Se presentan en dos lenguajes equivalentes, discreto
+(DDPM) y continuo (SDE), y se demuestra su equivalencia operativa.
+
+\section{El proceso de difusión directo}
+
+\begin{definition}[Forward DDPM; Ho et al.\ 2020]
+Con una agenda de ruido $\beta_1,\dots,\beta_T\in(0,1)$, se define la cadena de Markov
+$q(x_t\mid x_{t-1})=\mathcal N\big(\sqrt{1-\beta_t}\,x_{t-1},\ \beta_t I\big)$, que degrada $x_0\sim p_{\text{data}}$
+hasta ruido casi gaussiano.
+\end{definition}
+
+\begin{proposition}[Marginal en forma cerrada]
+\label{prop:closed}
+Sean $\alpha_t=1-\beta_t$ y $\bar\alpha_t=\prod_{s\le t}\alpha_s$. Entonces
+\[
+q(x_t\mid x_0)=\mathcal N\big(\sqrt{\bar\alpha_t}\,x_0,\ (1-\bar\alpha_t)I\big),
+\quad\text{equivalentemente}\quad
+x_t=\sqrt{\bar\alpha_t}\,x_0+\sqrt{1-\bar\alpha_t}\,\varepsilon,\ \ \varepsilon\sim\mathcal N(0,I).
+\]
+\end{proposition}
+
+\begin{proof}
+Composición de gaussianas: si $x_t=\sqrt{\alpha_t}x_{t-1}+\sqrt{\beta_t}\,z_t$ con $z_t$ i.i.d.\ normales,
+desenrollando la recursión se obtiene una combinación lineal de gaussianas independientes; la media es
+$\sqrt{\bar\alpha_t}x_0$ y la varianza $\sum$ telescópica da $1-\bar\alpha_t$ (porque $\alpha_t(1-\bar\alpha_{t-1})+\beta_t=1-\bar\alpha_t$).
+\end{proof}
+
+\begin{theorem}[Límite continuo: SDE; Song et al.\ 2021]
+\label{thm:sde}
+Cuando $T\to\infty$, la cadena converge a la difusión \emph{variance-preserving}
+\[
+\dd x=-\tfrac12\beta(t)\,x\,\dd t+\sqrt{\beta(t)}\,\dd w,
+\]
+caso particular de la SDE general $\dd x=f(x,t)\dd t+g(t)\dd w$ con $w$ un proceso de Wiener.
+\end{theorem}
+
+\section{Reversión temporal: el teorema de Anderson}
+
+Generar es \emph{revertir} la difusión. La clave es que la SDE inversa es de nuevo una difusión, gobernada por el
+score.
+
+\begin{theorem}[SDE inversa; Anderson 1982]
+\label{thm:anderson}
+La inversión temporal del proceso de \cref{thm:sde} satisface la SDE
+\[
+\dd x=\big[f(x,t)-g(t)^2\,\nabla_x\log p_t(x)\big]\dd t+g(t)\,\dd\bar w,
+\]
+con $\bar w$ un Wiener en tiempo invertido y $p_t$ la densidad marginal en el instante $t$. El único término
+desconocido es el \emph{score} $\nabla_x\log p_t(x)$.
+\end{theorem}
+
+\begin{theorem}[Probability flow ODE]
+\label{thm:pfode}
+Existe una ODE determinista con \emph{las mismas marginales} $p_t$ que la difusión:
+\[
+\dd x=\Big[f(x,t)-\tfrac12 g(t)^2\,\nabla_x\log p_t(x)\Big]\dd t.
+\]
+Permite muestreo determinista, verosimilitud exacta (cambio de variable continuo) y muestreadores rápidos
+(DDIM, solvers de ODE de alto orden).
+\end{theorem}
+
+\begin{proof}[Idea]
+La densidad $p_t$ de la SDE evoluciona según la ecuación de Fokker--Planck
+$\partial_t p_t=-\nabla\!\cdot(f p_t)+\tfrac12 g^2\Delta p_t$. Reescribiendo el término de difusión como
+$\tfrac12 g^2\Delta p_t=\tfrac12 g^2\nabla\!\cdot(p_t\nabla\log p_t)$ se obtiene una ecuación de continuidad
+$\partial_t p_t=-\nabla\!\cdot(\tilde f p_t)$ con velocidad $\tilde f=f-\tfrac12 g^2\nabla\log p_t$, que es
+exactamente el campo de la ODE: misma evolución de densidad, dinámica sin ruido.
+\end{proof}
+
+\section{Aprender el score: denoising score matching}
+
+No conocemos $\nabla\log p_t$, pero podemos estimarlo. El \emph{explicit score matching} minimiza
+$\E_{p_t}\norm{s_\theta(x,t)-\nabla\log p_t(x)}^2$, intratable porque $\nabla\log p_t$ es desconocido. Vincent
+probó que es equivalente a una versión \emph{tratable}.
+
+\begin{theorem}[Denoising score matching; Vincent 2011]
+\label{thm:dsm}
+Sea $q(\tilde x\mid x)$ un núcleo de perturbación (aquí, el de \cref{prop:closed}). Entonces, salvo una constante
+independiente de $\theta$,
+\[
+\E_{p_t(\tilde x)}\big\|s_\theta(\tilde x)-\nabla_{\tilde x}\log p_t(\tilde x)\big\|^2
+=\E_{p_{\text{data}}(x)}\E_{q(\tilde x\mid x)}\big\|s_\theta(\tilde x)-\nabla_{\tilde x}\log q(\tilde x\mid x)\big\|^2+\text{cte}.
+\]
+El segundo miembro es computable: para el núcleo gaussiano,
+$\nabla_{\tilde x}\log q(\tilde x\mid x)=-(\tilde x-\sqrt{\bar\alpha_t}x)/(1-\bar\alpha_t)=-\varepsilon/\sqrt{1-\bar\alpha_t}$.
+\end{theorem}
+
+\begin{proof}
+Expandiendo el cuadrado del lado izquierdo, el único término dependiente de $\theta$ que cruza es
+$-2\E_{p_t}\inner{s_\theta(\tilde x)}{\nabla\log p_t(\tilde x)}$. Usando $p_t(\tilde x)=\int q(\tilde x\mid x)p_{\text{data}}(x)\dd x$
+y $\nabla p_t=\int \nabla q(\tilde x\mid x)\,p_{\text{data}}\dd x$, se reescribe
+$\inner{s_\theta}{\nabla\log p_t}\,p_t=\inner{s_\theta}{\nabla p_t}=\int\inner{s_\theta}{\nabla\log q(\tilde x\mid x)}\,q(\tilde x\mid x)p_{\text{data}}(x)\dd x$.
+Integrando, el término cruzado coincide con el del lado derecho; los términos puros $\norm{s_\theta}^2$ también;
+la diferencia es la constante $\E\norm{\nabla\log p_t}^2-\E\norm{\nabla\log q}^2$, independiente de $\theta$.
+\end{proof}
+
+\section{El objetivo DDPM: del ELBO a la predicción de ruido}
+
+\begin{theorem}[Reducción del ELBO; Ho et al.\ 2020]
+\label{thm:ddpm-elbo}
+La cota variacional de $-\log p_\theta(x_0)$ (un ELBO jerárquico, Cap.~5 del Vol.~I) se descompone en
+$L_T+\sum_{t>1}L_{t-1}+L_0$, donde cada $L_{t-1}=\KL\big(q(x_{t-1}\mid x_t,x_0)\,\|\,p_\theta(x_{t-1}\mid x_t)\big)$
+es un KL entre gaussianas. Parametrizando la media inversa mediante una red de \emph{predicción de ruido}
+$\varepsilon_\theta$, estos términos colapsan (tras descartar pesos) al objetivo
+\[
+L_{\text{simple}}(\theta)=\E_{t,\,x_0,\,\varepsilon}\Big[\big\|\varepsilon-\varepsilon_\theta\big(\sqrt{\bar\alpha_t}x_0+\sqrt{1-\bar\alpha_t}\,\varepsilon,\ t\big)\big\|^2\Big].
+\]
+La red predice el ruido inyectado; equivalentemente, estima el score vía
+$s_\theta(x_t,t)=-\varepsilon_\theta(x_t,t)/\sqrt{1-\bar\alpha_t}$ (\cref{thm:dsm}).
+\end{theorem}
+
+\begin{proof}[Estructura]
+El posterior \emph{forward} es gaussiano y tratable:
+$q(x_{t-1}\mid x_t,x_0)=\mathcal N(\tilde\mu_t(x_t,x_0),\tilde\beta_t I)$ con
+$\tilde\mu_t=\frac{\sqrt{\bar\alpha_{t-1}}\beta_t}{1-\bar\alpha_t}x_0+\frac{\sqrt{\alpha_t}(1-\bar\alpha_{t-1})}{1-\bar\alpha_t}x_t$.
+El KL entre dos gaussianas de igual covarianza es $\propto\norm{\tilde\mu_t-\mu_\theta}^2$. Sustituyendo
+$x_0=(x_t-\sqrt{1-\bar\alpha_t}\,\varepsilon)/\sqrt{\bar\alpha_t}$ (de \cref{prop:closed}) y eligiendo la
+parametrización $\mu_\theta$ que predice $\varepsilon$, la diferencia de medias se reduce a
+$\propto\norm{\varepsilon-\varepsilon_\theta(x_t,t)}^2$. Descartar los pesos dependientes de $t$ da $L_{\text{simple}}$.
+\end{proof}
+
+\begin{keybox}[Muestreo: Langevin, ancestral y ODE]
+Con el score aprendido, generar es integrar la dinámica inversa. \emph{(i)} Langevin recocido:
+$x\leftarrow x+\tfrac{\eta}{2}s_\theta(x,t)+\sqrt{\eta}\,z$ —descenso de gradiente sobre $\log p_t$ con ruido,
+cuya distribución estacionaria es $p_t$ (eco de la cadena de Markov ergódica del Vol.~I, Cap.~3).
+\emph{(ii)} Muestreo ancestral DDPM: discretización de la SDE inversa (\cref{thm:anderson}).
+\emph{(iii)} DDIM/probability-flow ODE (\cref{thm:pfode}): determinista, pocos pasos, invertible.
+La guía por clasificador o \emph{classifier-free guidance} modifica el score
+$\tilde s=s_\theta(x\mid c)+w\,[s_\theta(x\mid c)-s_\theta(x)]$ para condicionar (texto, clase) amplificando la
+señal condicional.
+\end{keybox}
+
+\begin{linkbox}[Síntesis del Volumen]
+El modelo de difusión es el teorema unificador de estos dos volúmenes:
+es un \textbf{VAE} jerárquico de profundidad $T$ (Vol.~I, Cap.~5: ELBO, \cref{thm:ddpm-elbo});
+su codificador es un \textbf{proceso estocástico} markoviano con marginal en forma cerrada
+(Vol.~I, Cap.~3; \cref{prop:closed,thm:sde}); su entrenamiento es \textbf{denoising}, y el residuo de denoising
+\emph{es} el score $\nabla\log p$ (la dirección hacia la variedad de datos del denoising autoencoder, Vol.~I,
+Cap.~5; \cref{thm:dsm}); su muestreo es \textbf{Langevin/Fokker--Planck} sobre la densidad
+(\cref{thm:anderson,thm:pfode}); y la guía condicional reusa la aritmética de scores. La red interna que predice
+$\varepsilon_\theta$ es típicamente una \textbf{U-Net} convolucional (Vol.~I, Cap.~2) o un Transformer de difusión
+(DiT, Cap.~9). Todas las piezas del track confluyen aquí.
+\end{linkbox}
+
+\begin{algorithm}[H]
+\caption{DDPM: entrenamiento y muestreo}
+\textbf{Entrenamiento:}\\
+\Repeat{convergencia}{
+  $x_0\sim p_{\text{data}}$;\ \ $t\sim\mathrm{Unif}\{1,\dots,T\}$;\ \ $\varepsilon\sim\mathcal N(0,I)$\;
+  $x_t\gets\sqrt{\bar\alpha_t}x_0+\sqrt{1-\bar\alpha_t}\,\varepsilon$\;
+  paso de gradiente sobre $\norm{\varepsilon-\varepsilon_\theta(x_t,t)}^2$\;
+}
+\textbf{Muestreo:} $x_T\sim\mathcal N(0,I)$\;
+\For{$t=T$ \KwTo $1$}{
+  $z\sim\mathcal N(0,I)$ si $t>1$, si no $z=0$\;
+  $x_{t-1}\gets\tfrac{1}{\sqrt{\alpha_t}}\big(x_t-\tfrac{\beta_t}{\sqrt{1-\bar\alpha_t}}\varepsilon_\theta(x_t,t)\big)+\sqrt{\beta_t}\,z$\;
+}
+\KwRet{$x_0$}\;
+\end{algorithm}

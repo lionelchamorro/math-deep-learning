@@ -1,0 +1,68 @@
+\chapter{Autoencoders de grafos y GNN}
+\label{ch:gae}
+
+Combinamos los dos hilos del volumen: el autoencoder (Cap.~28) y la GNN (Vol.~II, Cap.~7). El resultado —el
+autoencoder de grafos— aprende embeddings de nodos no linealmente y reconstruye la \emph{estructura} del grafo,
+resolviendo la predicción de enlaces.
+
+\section{Graph Autoencoder (GAE)}
+
+\begin{definition}[GAE; Kipf--Welling 2016]
+El codificador es una GCN (Vol.~II, Cap.~7) que produce embeddings de nodos
+$Z=\mathrm{GCN}(X,A)\in\R^{n\times k}$. El decodificador reconstruye la adyacencia por producto interno con no
+linealidad logística:
+\[
+\hat A_{ij}=\sigma(z_i\T z_j),\qquad \mathcal L=-\sum_{i,j}\Big(A_{ij}\log\hat A_{ij}+(1-A_{ij})\log(1-\hat A_{ij})\Big).
+\]
+La hipótesis es de \emph{homofilia}: nodos conectados tienen embeddings alineados (producto interno alto).
+\end{definition}
+
+La tarea natural es \textbf{predicción de enlaces}: entrenar reconstruyendo las aristas observadas y puntuar las
+no observadas por $\hat A_{ij}$. Es el análogo en grafos del autoencoder del Vol.~I: comprimir a un código de baja
+dimensión $Z$ y reconstruir —pero aquí el objeto reconstruido es la \emph{topología}, no las features.
+
+\section{Variational Graph Autoencoder (VGAE)}
+
+\begin{definition}[VGAE]
+La versión probabilística pone una distribución sobre los embeddings. El codificador (una GCN) produce
+$q(Z\mid X,A)=\prod_i\mathcal N(z_i\mid\mu_i,\diag\sigma_i^2)$ con $\mu,\log\sigma=\mathrm{GCN}(X,A)$; el
+decodificador es $p(A\mid Z)=\prod_{i,j}\sigma(z_i\T z_j)^{A_{ij}}(1-\sigma(z_i\T z_j))^{1-A_{ij}}$; el prior es
+$p(Z)=\prod_i\mathcal N(0,I)$.
+\end{definition}
+
+\begin{theorem}[ELBO del VGAE]
+\label{thm:vgae}
+Maximizar la verosimilitud del grafo se reduce a maximizar la cota inferior (Vol.~I, Cap.~5; Vol.~II, Cap.~8)
+\[
+\mathcal L_{\mathrm{ELBO}}=\E_{q(Z\mid X,A)}\big[\log p(A\mid Z)\big]-\KL\big(q(Z\mid X,A)\,\|\,p(Z)\big),
+\]
+estimada con el truco de reparametrización $z_i=\mu_i+\sigma_i\odot\varepsilon_i$, $\varepsilon_i\sim\mathcal N(0,I)$.
+El primer término es la reconstrucción de aristas; el segundo regulariza los embeddings hacia el prior gaussiano.
+\end{theorem}
+
+\begin{proof}
+Es exactamente el ELBO del VAE (Vol.~I, Cap.~5) instanciado con el modelo generativo del grafo: la variable
+latente es la matriz de embeddings $Z$, la observación es la adyacencia $A$, y la factorización por nodos/aristas
+hace tratables ambos términos. La derivación —partir de $\log p(A)$, introducir $q$, aplicar Jensen— es idéntica;
+solo cambian el codificador (una GCN en vez de un MLP) y el decodificador (producto interno en vez de una red de
+deconvolución).
+\end{proof}
+
+\begin{keybox}[Autoencoder de grafos como síntesis]
+El VGAE reúne tres piezas del estudio en un solo objeto: el \emph{ELBO} y la reparametrización (Vol.~I, Cap.~5;
+Vol.~II, Cap.~8), la \emph{GCN} espectral como codificador (Vol.~II, Cap.~7) y la \emph{reconstrucción por
+producto interno} que generaliza el embedding espectral lineal del Cap.~28 al caso no lineal. Predecir un enlace
+es preguntar si dos códigos latentes están alineados —la misma intuición de homofilia que sostiene node2vec
+(Cap.~27) y la centralidad por autovector (Cap.~26), ahora aprendida de extremo a extremo.
+\end{keybox}
+
+\begin{algorithm}[H]
+\caption{Entrenamiento VGAE (predicción de enlaces)}
+ocultar un subconjunto de aristas para validación/test\;
+\Repeat{convergencia}{
+  $\mu,\log\sigma\gets\mathrm{GCN}(X,A_{\text{train}})$\;
+  $Z\gets\mu+\sigma\odot\varepsilon$, $\varepsilon\sim\mathcal N(0,I)$ \quad(reparametrización)\;
+  ascender $\E[\log p(A_{\text{train}}\mid Z)]-\KL(q\|p)$\;
+}
+\textbf{Test:} puntuar aristas candidatas por $\hat A_{ij}=\sigma(z_i\T z_j)$; evaluar AUC/AP\;
+\end{algorithm}

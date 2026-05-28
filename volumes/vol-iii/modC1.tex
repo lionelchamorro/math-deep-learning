@@ -1,0 +1,96 @@
+\chapter{Métodos de policy gradient}
+\label{ch:pg}
+
+\section{El proceso de decisión de Markov}
+
+\begin{definition}[MDP]
+Un \emph{Markov Decision Process} es una tupla $(\mathcal S,\mathcal A,P,r,\gamma)$ con estados $\mathcal S$,
+acciones $\mathcal A$, dinámica $P(s'\mid s,a)$, recompensa $r(s,a)$ y descuento $\gamma\in[0,1)$. Una política
+$\pi_\theta(a\mid s)$ induce, junto con $P$, una distribución sobre trayectorias
+$\tau=(s_0,a_0,s_1,\dots)$. El \emph{retorno} es $G_t=\sum_{k\ge0}\gamma^k r_{t+k}$.
+\end{definition}
+
+\begin{definition}[Funciones de valor]
+$V^\pi(s)=\E_\pi[G_t\mid s_t=s]$, $\ Q^\pi(s,a)=\E_\pi[G_t\mid s_t=s,a_t=a]$, y la \emph{ventaja}
+$A^\pi(s,a)=Q^\pi(s,a)-V^\pi(s)$. El objetivo es $J(\theta)=\E_{s_0\sim\rho_0}[V^{\pi_\theta}(s_0)]$.
+\end{definition}
+
+\section{El teorema de policy gradient}
+
+El obstáculo es que la distribución de estados $d^\pi$ depende de $\theta$. El teorema muestra que, pese a ello,
+el gradiente \emph{no} requiere diferenciar la dinámica.
+
+\begin{theorem}[Policy Gradient; Sutton et al.\ 2000]
+\label{thm:pg}
+Sea $d^\pi(s)=\sum_{t\ge0}\gamma^t\Prob(s_t=s)$ la medida de visitas descontada. Entonces
+\[
+\nabla_\theta J(\theta)=\E_{s\sim d^\pi,\ a\sim\pi_\theta}\big[\nabla_\theta\log\pi_\theta(a\mid s)\,Q^\pi(s,a)\big].
+\]
+\end{theorem}
+
+\begin{proof}
+Partimos de $V^\pi(s)=\sum_a\pi_\theta(a\mid s)Q^\pi(s,a)$ y diferenciamos (regla del producto):
+\[
+\nabla V^\pi(s)=\sum_a\Big(\nabla\pi_\theta(a\mid s)\,Q^\pi(s,a)+\pi_\theta(a\mid s)\,\nabla Q^\pi(s,a)\Big).
+\]
+Como $Q^\pi(s,a)=r(s,a)+\gamma\sum_{s'}P(s'\mid s,a)V^\pi(s')$ y $r,P$ no dependen de $\theta$,
+$\nabla Q^\pi(s,a)=\gamma\sum_{s'}P(s'\mid s,a)\nabla V^\pi(s')$. Sustituyendo y desenrollando la recursión sobre
+$\nabla V^\pi$ se obtiene
+\[
+\nabla V^\pi(s_0)=\sum_{s}\sum_{t\ge0}\gamma^t\Prob(s_0\!\to\! s,t)\sum_a\nabla\pi_\theta(a\mid s)Q^\pi(s,a)
+=\sum_s d^\pi(s)\sum_a\nabla\pi_\theta(a\mid s)Q^\pi(s,a).
+\]
+Finalmente el \emph{truco del log} $\nabla\pi_\theta=\pi_\theta\nabla\log\pi_\theta$ convierte la suma en $a$ en una
+esperanza bajo $\pi_\theta$.
+\end{proof}
+
+\begin{keybox}[Por qué importa]
+El gradiente es una esperanza de $\nabla\log\pi_\theta(a\mid s)$ ponderada por $Q^\pi$: \emph{sube} la
+log-probabilidad de las acciones con alto valor y la \emph{baja} para las de bajo valor. No aparece $\nabla P$:
+no hace falta un modelo de la dinámica ni diferenciar a través del entorno. Es el \emph{score-function
+estimator} (REINFORCE), el mismo del Vol.~I, Cap.~5, aplicable cuando no se puede reparametrizar (acciones
+discretas, entorno no diferenciable).
+\end{keybox}
+
+\section{REINFORCE, baselines y ventaja}
+
+\begin{corollary}[Invarianza por baseline]
+\label{cor:baseline}
+Para cualquier función $b(s)$ que no dependa de $a$,
+\[
+\nabla_\theta J(\theta)=\E_{s\sim d^\pi,\,a\sim\pi}\big[\nabla_\theta\log\pi_\theta(a\mid s)\,(Q^\pi(s,a)-b(s))\big],
+\]
+porque $\E_{a\sim\pi}[\nabla\log\pi_\theta(a\mid s)\,b(s)]=b(s)\nabla\sum_a\pi_\theta(a\mid s)=b(s)\nabla 1=0$.
+\end{corollary}
+
+Restar un baseline no introduce sesgo pero reduce la varianza del estimador. La elección $b(s)=V^\pi(s)$ da el
+estimador de \emph{ventaja}:
+\[
+\nabla_\theta J(\theta)=\E\big[\nabla_\theta\log\pi_\theta(a\mid s)\,A^\pi(s,a)\big].
+\]
+
+\begin{proposition}[Baseline óptimo]
+El baseline que minimiza la varianza del estimador no es exactamente $V^\pi$ sino el promedio de $Q^\pi$
+ponderado por $\norm{\nabla\log\pi_\theta}^2$:
+$b^\star(s)=\dfrac{\E_a[\norm{\nabla\log\pi_\theta(a\mid s)}^2 Q^\pi(s,a)]}{\E_a[\norm{\nabla\log\pi_\theta(a\mid s)}^2]}$.
+En la práctica se usa $V^\pi$ (estimado por un \emph{critic}, Cap.~16) por simplicidad y buen desempeño.
+\end{proposition}
+
+\begin{remark}[Alta varianza de REINFORCE]
+El estimador de Monte Carlo $\widehat{\nabla J}=\sum_t\nabla\log\pi_\theta(a_t\mid s_t)\,G_t$ es insesgado pero de
+varianza enorme: $G_t$ acumula el ruido de toda la trayectoria. Las dos curas son los baselines
+(\cref{cor:baseline}) y el \emph{bootstrapping} con una función de valor aprendida —que introduce sesgo a cambio de
+varianza, el compromiso central del Cap.~16.
+\end{remark}
+
+\begin{algorithm}[H]
+\caption{REINFORCE con baseline}
+\For{cada episodio}{
+  generar trayectoria $\tau\sim\pi_\theta$\;
+  \For{$t=0,\dots,T$}{
+    $G_t\gets\sum_{k\ge t}\gamma^{k-t}r_k$\;
+    $\theta\gets\theta+\eta\,\gamma^t\,(G_t-b(s_t))\,\nabla_\theta\log\pi_\theta(a_t\mid s_t)$\;
+  }
+  actualizar baseline $b$ (regresión hacia $G_t$)\;
+}
+\end{algorithm}

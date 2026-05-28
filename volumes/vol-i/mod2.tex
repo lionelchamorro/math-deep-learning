@@ -1,0 +1,124 @@
+\chapter{Redes convolucionales y análisis de Fourier}
+\label{ch:cnn}
+
+\section{El operador de convolución}
+
+\begin{definition}[Convolución y correlación cruzada]
+Para $f,g\in L^1(\R^d)$, la \emph{convolución} es
+$(f*g)(x)=\int_{\R^d} f(\tau)\,g(x-\tau)\dd\tau$. En el caso discreto $1$D,
+$(f*g)[n]=\sum_{k} f[k]\,g[n-k]$. Lo que el deep learning llama ``convolución'' es en rigor la
+\emph{correlación cruzada} $(f\star g)[n]=\sum_k f[k]\,g[n+k]$ (sin reflejar el kernel); las propiedades de
+equivarianza son idénticas y la diferencia se absorbe en el aprendizaje del filtro.
+\end{definition}
+
+La razón estructural de usar convoluciones es la \emph{simetría traslacional} de señales (imágenes, audio):
+queremos operadores que conmuten con traslaciones. El siguiente teorema dice que esto \emph{caracteriza} a la
+convolución.
+
+\begin{theorem}[Equivarianza traslacional $\Leftrightarrow$ convolución]
+\label{thm:equiv}
+Sea $T_y$ la traslación $(T_y f)(x)=f(x-y)$. Un operador lineal continuo $A$ sobre $L^2(\R^d)$ es
+\emph{traslacionalmente equivariante} (es decir $A\,T_y=T_y\,A$ para todo $y$) si y solo si es un operador de
+convolución: $Af=f*h$ para cierto núcleo (o distribución) $h$. Equivalentemente, $A$ es diagonal en la base de
+Fourier: $\widehat{Af}(\xi)=\widehat h(\xi)\,\hat f(\xi)$.
+\end{theorem}
+
+\begin{proof}[Idea]
+Los caracteres $e_\xi(x)=e^{2\pi i\xi\T x}$ son autofunciones simultáneas de todas las traslaciones:
+$T_y e_\xi=e^{-2\pi i\xi\T y}e_\xi$. Un operador que conmuta con una familia con espectro simple se diagonaliza
+en su base de autofunciones; luego $A$ actúa como multiplicación por un símbolo $m(\xi)$ en Fourier,
+$\widehat{Af}=m\cdot\hat f$. Por el teorema de convolución (\cref{thm:conv}), multiplicar en frecuencia equivale
+a convolucionar en espacio con $h=\mathcal F^{-1}m$.
+\end{proof}
+
+\begin{keybox}[Por qué CNN y no MLP para imágenes]
+Una capa densa sobre una imagen $H\times W$ tiene $\Theta(H^2W^2)$ parámetros y \emph{rompe} la simetría
+traslacional. Imponer equivarianza (\cref{thm:equiv}) reduce el operador a un kernel pequeño compartido: de
+$\Theta(H^2W^2)$ a $\Theta(k^2)$ parámetros. Es un \emph{prior} de simetría que recorta drásticamente la
+complejidad muestral, no un truco de ingeniería.
+\end{keybox}
+
+\section{Transformada de Fourier y teorema de convolución}
+
+\begin{definition}
+La transformada de Fourier en $\R^d$ es $\hat f(\xi)=\mathcal F f(\xi)=\int_{\R^d} f(x)\,e^{-2\pi i\xi\T x}\dd x$,
+con inversa $f(x)=\int \hat f(\xi)e^{2\pi i\xi\T x}\dd\xi$ (en $L^2$, por densidad de Schwartz y Plancherel).
+\end{definition}
+
+\begin{theorem}[Teorema de convolución]
+\label{thm:conv}
+Para $f,g\in L^1(\R^d)$, $\widehat{f*g}=\hat f\cdot\hat g$. Dualmente, $\widehat{f\cdot g}=\hat f * \hat g$.
+\end{theorem}
+
+\begin{proof}
+Por Fubini (lícito en $L^1$),
+\[
+\begin{aligned}
+\widehat{f*g}(\xi)&=\int\!\Big(\int f(\tau)g(x-\tau)\dd\tau\Big)e^{-2\pi i\xi\T x}\dd x\\
+&=\int f(\tau)e^{-2\pi i\xi\T\tau}\Big(\int g(x-\tau)e^{-2\pi i\xi\T(x-\tau)}\dd x\Big)\dd\tau
+=\hat f(\xi)\,\hat g(\xi),
+\end{aligned}
+\]
+usando el cambio $u=x-\tau$ en la integral interna.
+\end{proof}
+
+\begin{theorem}[Plancherel/Parseval]
+$\mathcal F$ se extiende a un operador unitario de $L^2(\R^d)$ en sí mismo: $\norm{f}_{L^2}=\norm{\hat f}_{L^2}$
+y $\inner{f}{g}=\inner{\hat f}{\hat g}$.
+\end{theorem}
+
+\subsection*{Versión discreta y FFT}
+En la práctica se trabaja con la DFT $\hat x[k]=\sum_{n=0}^{N-1}x[n]\,e^{-2\pi i kn/N}$, que diagonaliza la
+\emph{convolución circular}. El teorema de convolución discreto, $\widehat{x\circledast y}=\hat x\odot\hat y$,
+y la FFT (Cooley–Tukey) permiten computar la convolución en $O(N\log N)$ en lugar de $O(N^2)$.
+
+\begin{remark}[Teorema de muestreo]
+Nyquist–Shannon: una señal de banda limitada a $[-B,B]$ se reconstruye exactamente de muestras a frecuencia
+$\ge 2B$. Esto fundamenta el \emph{downsampling}/\emph{pooling}: reducir resolución espacial es submuestrear,
+y se pierde información solo por encima de la frecuencia de Nyquist correspondiente. El \emph{aliasing} de los
+strides agresivos es el costo de violar esta cota.
+\end{remark}
+
+\section{Lectura espectral de una capa convolucional}
+
+Por \cref{thm:equiv,thm:conv}, cada filtro aprendido $h$ \emph{es} un multiplicador en frecuencia $\hat h(\xi)$:
+una capa convolucional es un banco de filtros que selecciona/atenúa bandas de frecuencia. La jerarquía de una
+CNN puede entonces leerse así:
+\begin{itemize}
+\item Filtros tempranos: detectores de bordes/texturas $\approx$ pasa-altas y pasa-banda orientados (análogos
+a wavelets de Gabor).
+\item Pooling: combina submuestreo (Nyquist) con invarianza local a pequeñas traslaciones.
+\item Profundidad: amplía el \emph{campo receptivo} efectivo, integrando frecuencias bajas (estructura global).
+\end{itemize}
+
+\begin{proposition}[Campo receptivo]
+Para una pila de $L$ capas con kernels de tamaño $k_\ell$ y strides $s_\ell$, el campo receptivo crece como
+$r_L = 1+\sum_{\ell=1}^{L}(k_\ell-1)\prod_{j<\ell}s_j$. Con strides $1$, $r_L=1+\sum(k_\ell-1)$ crece
+linealmente; con strides $>1$, exponencialmente.
+\end{proposition}
+
+\begin{linkbox}
+La identidad $\widehat{f*g}=\hat f\hat g$ no es solo computacional (FFT-convolución): es la afirmación de que
+el \emph{prior} arquitectónico de las CNN —equivarianza traslacional— equivale exactamente a operar
+\emph{diagonalmente} en la base de Fourier. La arquitectura codifica una simetría; Fourier es el cambio de base
+que la diagonaliza. El mismo principio reaparece en las codificaciones posicionales sinusoidales de los
+Transformers (\cref{ch:rnn} y Volumen II).
+\end{linkbox}
+
+\section{Generalización: equivarianza a grupos}
+
+La traslación es un caso particular. Si $G$ es un grupo (rotaciones, reflexiones), una \emph{convolución de
+grupo} $(f*_G h)(g)=\int_G f(u)\,h(u^{-1}g)\dd u$ produce capas $G$-equivariantes (Cohen–Welling, 2016). El
+teorema central es de nuevo de tipo Schur: los operadores lineales $G$-equivariantes se diagonalizan en la base
+de representaciones irreducibles de $G$ (análisis armónico no conmutativo). Las CNN clásicas son el caso
+$G=(\R^d,+)$, cuyas irreducibles son los caracteres $e_\xi$: recuperamos Fourier.
+
+\begin{algorithm}[H]
+\caption{Convolución vía im2col y vía FFT}
+\KwIn{tensor de entrada $X$, kernel $W$ ($k\times k\times C_{in}\times C_{out}$)}
+\textbf{im2col:} desplegar parches $k\times k$ de $X$ en columnas $\Rightarrow$ matriz $\tilde X$; entonces
+salida $=W_{\mathrm{mat}}\,\tilde X$ (un solo GEMM, ideal para GPU)\;
+\textbf{FFT (kernels grandes):} $Y=\mathcal F^{-1}\big(\mathcal F(X)\odot\mathcal F(W)\big)$, coste
+$O(N\log N)$ frente a $O(N k^2)$ directo\;
+\KwRet{$Y$}\;
+\end{algorithm}

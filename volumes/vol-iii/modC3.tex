@@ -1,0 +1,86 @@
+\chapter{Deep Q-Learning y Double Q-Learning}
+\label{ch:dqn}
+
+Reemplazar la tabla $Q(s,a)$ por una red $Q_\theta(s,a)$ —típicamente convolucional sobre píxeles (Vol.~I,
+Cap.~2)— hace escalable el método, pero \emph{rompe} las garantías de \cref{thm:watkins}: la composición de
+aproximación de función, bootstrapping y off-policy puede divergir.
+
+\section{DQN y sus estabilizadores}
+
+\begin{definition}[DQN; Mnih et al.\ 2015]
+DQN minimiza el error TD cuadrático con dos mecanismos de estabilización:
+\[
+\mathcal L(\theta)=\E_{(s,a,r,s')\sim\mathcal D}\Big[\big(r+\gamma\max_{a'}Q_{\theta^-}(s',a')-Q_\theta(s,a)\big)^2\Big],
+\]
+donde \emph{(i)} $\mathcal D$ es un \emph{replay buffer} del que se muestrea aleatoriamente (decorrelaciona las
+transiciones, restaurando casi-i.i.d.) y \emph{(ii)} $\theta^-$ es una \emph{target network}, copia retrasada de
+$\theta$ que se actualiza cada $C$ pasos (fija el objetivo del bootstrapping y evita la persecución de un blanco
+móvil).
+\end{definition}
+
+\begin{keybox}[La deadly triad]
+Sutton y Barto identifican tres ingredientes cuya \emph{coincidencia} causa inestabilidad/divergencia:
+\emph{(1)} aproximación de función, \emph{(2)} bootstrapping (objetivos que usan estimaciones, como TD), y
+\emph{(3)} entrenamiento off-policy. Cualquiera de los tres por separado es benigno; los tres juntos pueden
+divergir porque la actualización deja de ser un descenso de gradiente verdadero (el objetivo
+$\max_{a'}Q_{\theta^-}$ depende de los parámetros y la proyección sobre el espacio de funciones no conmuta con la
+contracción de Bellman). El \emph{contraejemplo de Baird} exhibe divergencia exacta con aproximación lineal. Replay
+y target network son parches empíricos eficaces, no una garantía de convergencia.
+\end{keybox}
+
+\section{Sesgo de sobreestimación}
+
+\begin{theorem}[El máximo sobreestima; Thrun--Schwartz]
+\label{thm:overest}
+Sea $Q(s,a)=Q^\star(s,a)+\varepsilon_a$ con errores $\varepsilon_a$ de media cero pero no idénticamente nulos.
+Entonces el objetivo de Q-learning sobreestima en esperanza:
+\[
+\E\big[\max_a Q(s,a)\big]\ \ge\ \max_a Q^\star(s,a),
+\]
+con desigualdad estricta salvo casos degenerados. La brecha crece con la varianza del error y con el número de
+acciones.
+\end{theorem}
+
+\begin{proof}
+Por la desigualdad de Jensen aplicada al máximo, que es convexo:
+$\E[\max_a Q(s,a)]\ge\max_a\E[Q(s,a)]=\max_a Q^\star(s,a)$. El sesgo positivo se propaga por bootstrapping: cada
+actualización inyecta el máximo sobre estimaciones ruidosas, acumulando optimismo.
+\end{proof}
+
+\begin{theorem}[Double Q-Learning; van Hasselt 2010, 2016]
+\label{thm:double}
+Desacoplar la \emph{selección} de la acción de su \emph{evaluación} usando dos estimadores elimina el sesgo de
+Jensen. El objetivo Double-DQN es
+\[
+y=r+\gamma\,Q_{\theta^-}\!\big(s',\ \argmax_{a'}Q_{\theta}(s',a')\big),
+\]
+donde la red en línea $\theta$ \emph{selecciona} la acción y la red objetivo $\theta^-$ la \emph{evalúa}. Si los
+errores de ambas son independientes, $\E[y]$ es insesgado en el término de máximo.
+\end{theorem}
+
+\begin{proof}[Idea]
+El sesgo de \cref{thm:overest} proviene de evaluar y seleccionar con el \emph{mismo} estimador ruidoso: la acción
+elegida tiende a ser aquella cuyo ruido es positivo. Al seleccionar con $\theta$ y evaluar con un estimador
+$\theta^-$ cuyo ruido es (idealmente) independiente, $\E[Q_{\theta^-}(s',\argmax_{a'}Q_\theta(s',a'))]\le\max_{a'}Q^\star$,
+removiendo el optimismo sistemático.
+\end{proof}
+
+\begin{remark}[Extensiones]
+Sobre este esqueleto se apilan mejoras ortogonales: \emph{prioritized replay} (muestrear transiciones por
+magnitud del error TD), \emph{dueling networks} (separar $V(s)$ y la ventaja $A(s,a)$, reflejando la
+descomposición del Cap.~13), \emph{distributional RL} (modelar la distribución del retorno, no solo su media,
+y aplicar una contracción de Bellman en la métrica de Wasserstein del Vol.~I, Cap.~6) y \emph{n-step targets}.
+El agregado de todas (\emph{Rainbow}) supera ampliamente a DQN.
+\end{remark}
+
+\begin{algorithm}[H]
+\caption{Double DQN}
+inicializar $Q_\theta$, target $\theta^-\!\gets\!\theta$, replay $\mathcal D$\;
+\For{cada paso}{
+  actuar $\varepsilon$-greedy; almacenar $(s,a,r,s')$ en $\mathcal D$\;
+  muestrear minibatch de $\mathcal D$\;
+  $y\gets r+\gamma\,Q_{\theta^-}\!\big(s',\argmax_{a'}Q_\theta(s',a')\big)$ \quad(si $s'$ no terminal)\;
+  paso de gradiente sobre $\big(y-Q_\theta(s,a)\big)^2$\;
+  cada $C$ pasos: $\theta^-\!\gets\!\theta$\;
+}
+\end{algorithm}

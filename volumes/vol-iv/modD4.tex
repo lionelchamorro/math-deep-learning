@@ -1,0 +1,82 @@
+\chapter{Reconocimiento y desambiguación de entidades}
+\label{ch:ner}
+
+\section{NER como etiquetado de secuencias}
+
+El reconocimiento de entidades nombradas (NER) asigna a cada token una etiqueta en el esquema BIO
+(\emph{Begin}/\emph{Inside}/\emph{Outside}), p.\,ej.\ \texttt{B-PER I-PER O B-LOC}. La estructura clave es que las
+etiquetas \emph{no} son independientes: \texttt{I-PER} no puede seguir a \texttt{O}. Modelar esa dependencia exige
+un modelo de la secuencia de etiquetas.
+
+\section{El campo aleatorio condicional lineal}
+
+\begin{definition}[Linear-chain CRF; Lafferty et al.\ 2001]
+Un CRF lineal modela directamente la condicional de la secuencia de etiquetas dada la observación:
+\[
+p(y\mid x)=\frac{1}{Z(x)}\exp\!\Big(\sum_{t}\sum_k \lambda_k\, f_k(y_{t-1},y_t,x,t)\Big),\qquad
+Z(x)=\sum_{y'}\exp\!\Big(\sum_t\sum_k\lambda_k f_k(y'_{t-1},y'_t,x,t)\Big),
+\]
+con \emph{features} $f_k$ (transición etiqueta--etiqueta y emisión etiqueta--observación) y pesos $\lambda_k$.
+\end{definition}
+
+\begin{theorem}[Forward--backward y Viterbi]
+\label{thm:crf}
+La normalizadora $Z(x)$ y las marginales $p(y_t\mid x)$ se computan en $O(T\abs{\mathcal Y}^2)$ por programación
+dinámica (forward--backward), y la secuencia más probable $y^\star=\argmax_y p(y\mid x)$ por el algoritmo de
+Viterbi (máx--suma) en el mismo orden, sin enumerar las $\abs{\mathcal Y}^T$ secuencias.
+\end{theorem}
+
+\begin{proof}[Idea]
+Definiendo el potencial $\psi_t(y_{t-1},y_t)=\exp(\sum_k\lambda_k f_k(\cdot))$, la recursión forward
+$\alpha_t(y)=\sum_{y'}\alpha_{t-1}(y')\psi_t(y',y)$ acumula la masa de todos los prefijos; $Z(x)=\sum_y\alpha_T(y)$.
+La recursión backward es simétrica, y $p(y_t\mid x)\propto\alpha_t(y_t)\beta_t(y_t)$. Viterbi reemplaza la suma por
+máximo y guarda \emph{backpointers} para reconstruir el argmax. Es la misma maquinaria del HMM (Vol.~I, Cap.~3),
+sobre el grafo de cadena.
+\end{proof}
+
+\begin{remark}[Discriminativo frente a generativo]
+El HMM modela la conjunta $p(x,y)$ (genera la observación desde la etiqueta) y asume independencia condicional de
+las observaciones; el CRF modela directamente $p(y\mid x)$ (discriminativo), lo que le permite usar features ricas
+y solapadas de \emph{toda} la observación sin pagar el coste de modelar $p(x)$. Es el análogo secuencial de
+``Naive Bayes frente a regresión logística''. La arquitectura estándar moderna es \textbf{BiLSTM/Transformer +
+CRF}: la red (Vol.~I, Cap.~3; Vol.~II, Cap.~9) produce los potenciales de emisión y el CRF impone la coherencia
+estructural de las transiciones.
+\end{remark}
+
+\section{Desambiguación de entidades (entity linking)}
+
+Reconocer ``Washington'' como entidad es solo la mitad; hay que \emph{vincularla} a la entrada correcta de una base
+de conocimiento (¿la ciudad, el estado, la persona?). El problema tiene dos fases.
+
+\begin{definition}[Entity linking]
+\emph{(i) Generación de candidatos:} para cada mención $m$, un conjunto $\mathcal C(m)$ de entidades posibles
+(por diccionario de alias y popularidad). \emph{(ii) Ranking/desambiguación:} elegir
+$e^\star(m)=\argmax_{e\in\mathcal C(m)}\ \mathrm{sim}(m,e)+\text{coherencia}(e,\text{resto})$, combinando
+compatibilidad local mención--entidad con coherencia global entre las entidades elegidas en el documento.
+\end{definition}
+
+\begin{theorem}[Desambiguación colectiva como optimización en grafo]
+\label{thm:collective}
+Modelando cada mención como nodo y la coherencia entre entidades candidatas como aristas ponderadas (p.\,ej.\ por
+relación en la base de conocimiento o similitud de embeddings), la desambiguación conjunta
+\[
+\max_{e_1,\dots,e_m}\ \sum_i \phi(m_i,e_i)+\sum_{i<j}\psi(e_i,e_j)
+\]
+es un problema de inferencia MAP en un grafo (equivalentemente, hallar el subgrafo denso coherente). Es
+\textsf{NP}-difícil en general; se resuelve aproximadamente por \emph{loopy belief propagation}, relajación o
+PageRank personalizado sobre el grafo de entidades (Vol.~V).
+\end{theorem}
+
+\begin{keybox}[Coherencia: la idea central]
+El error de desambiguar mención por mención es ignorar que las entidades de un documento son \emph{mutuamente
+coherentes}: si el texto menciona ``Jordan'', ``Bulls'' y ``NBA'', la coherencia colectiva resuelve ``Jordan'' como
+el basquetbolista, no el país. Formalmente, la coherencia $\psi$ acopla las decisiones, convirtiendo $m$ problemas
+locales en una única optimización global sobre el grafo de entidades —que reaparece en el Vol.~V como medida de
+centralidad/PageRank sobre la base de conocimiento.
+\end{keybox}
+
+\begin{remark}
+Los sistemas neuronales modernos (p.\,ej.\ entity linking con embeddings densos, o LLMs con recuperación, Cap.~24)
+reemplazan $\phi$ y $\psi$ por similitudes en un espacio aprendido, pero la estructura —compatibilidad local más
+coherencia global— persiste.
+\end{remark}

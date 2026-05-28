@@ -1,0 +1,88 @@
+\chapter{GNN para datos tabulares}
+\label{ch:tabular}
+
+El último módulo lleva la maquinaria de grafos al dominio donde menos se la espera: las tablas. La pregunta es
+cuándo conviene imponer estructura de grafo a datos que vienen en filas y columnas.
+
+\section{De la tabla al grafo}
+
+Los datos tabulares se asumen i.i.d.\ por filas; las GNN explotan justamente lo contrario —dependencias entre
+muestras. Hay tres construcciones canónicas:
+\begin{itemize}
+\item \textbf{Grafo de similitud $k$-NN entre filas}: conectar cada muestra con sus $k$ vecinas en el espacio de
+features. La GNN propaga información entre muestras parecidas (\emph{label propagation} aprendida), útil en
+semi-supervisado.
+\item \textbf{Grafo bipartito fila--valor}: nodos de fila y nodos de categoría/feature, aristas según pertenencia;
+captura co-ocurrencias de valores categóricos de alta cardinalidad.
+\item \textbf{Grafo relacional multi-tabla}: en una base de datos con claves foráneas, cada tabla es un tipo de
+nodo y cada relación una arista; una GNN heterogénea aprende sobre los \emph{joins} sin materializarlos ni
+diseñar features a mano (\emph{relational deep learning}).
+\end{itemize}
+
+\section{¿Cuándo gana una GNN?}
+
+\begin{keybox}[Evaluación honesta: GNN frente a árboles potenciados]
+En datos tabulares \emph{puros} —filas genuinamente i.i.d., sin estructura relacional— los árboles de gradiente
+potenciado (XGBoost, LightGBM) siguen siendo, en la mayoría de los benchmarks, iguales o superiores a las redes
+profundas: manejan mezclas de tipos, son robustos a escalas y a features irrelevantes, y su sesgo inductivo
+(particiones axis-aligned) encaja con la heterogeneidad tabular. Imponer un grafo $k$-NN \emph{inventado} rara vez
+ayuda y puede introducir ruido de homofilia espuria.
+\par\smallskip
+Las GNN ganan cuando la estructura relacional es \emph{real y no removible}: bases multi-tabla con claves
+foráneas (donde el aplanado por joins pierde información o explota combinatoriamente), grafos de fraude/transacciones
+(la señal vive en los patrones de conexión, no en las filas aisladas), o problemas semi-supervisados con poquísimas
+etiquetas donde la propagación sobre el grafo de similitud regulariza. La regla práctica: \emph{usar el grafo solo
+cuando el grafo existe en el problema}, no como artefacto.
+\end{keybox}
+
+\begin{remark}[El sesgo inductivo correcto]
+Es el mismo principio que recorre todo el estudio: una arquitectura es un \emph{prior de simetría/estructura}
+(equivarianza traslacional en CNN, permutación en GNN, orden en Transformers). El prior ayuda \emph{si y solo si}
+coincide con la estructura del problema. Sobre datos sin estructura relacional, el prior de grafo es un prior
+equivocado, y un modelo de menor sesgo estructural (árboles, MLP) generaliza mejor. El arte aplicado del deep
+learning es emparejar el prior con el dominio.
+\end{remark}
+
+\begin{algorithm}[H]
+\caption{Relational deep learning sobre datos tabulares}
+\KwIn{tablas con claves foráneas (o tabla única + grafo $k$-NN)}
+construir grafo heterogéneo: tipos de nodo $=$ tablas, aristas $=$ relaciones/claves\;
+features de nodo $\gets$ columnas (codificadas por tipo)\;
+\For{$L$ capas de message passing heterogéneo (Vol.~II, Cap.~7)}{
+  agregar mensajes por tipo de relación; actualizar embeddings de nodo\;
+}
+cabeza de predicción sobre el tipo de nodo objetivo (clasificación/regresión)\;
+\KwRet{predicciones}\;
+\end{algorithm}
+
+\section*{Síntesis del estudio (Volúmenes I--V)}
+\addcontentsline{toc}{section}{Síntesis del estudio (Volúmenes I--V)}
+
+Cerramos los treinta módulos con las cuatro ideas matemáticas que, vistas en retrospectiva, sostienen todo el
+track.
+
+\paragraph{1. Diagonalizar simetrías.} La transformada de Fourier diagonaliza los operadores
+traslacionalmente equivariantes (CNN, Vol.~I, Cap.~2); el Laplaciano del grafo hace lo propio en dominios no
+euclídeos (GNN espectrales, Vol.~II, Cap.~7; centralidad y cortes, Caps.~25--26); las codificaciones posicionales
+sinusoidales reinyectan el orden en los Transformers (Vol.~II, Cap.~9). Una arquitectura es un \emph{prior de
+simetría}, y la transformada adecuada es el cambio de base que lo expone.
+
+\paragraph{2. Factorizar co-ocurrencia.} PCA y los autoencoders lineales (Vol.~I, Cap.~5), los embeddings de
+palabras (Vol.~IV, Cap.~19), los modelos de tópicos (Vol.~IV, Cap.~21) y node2vec (Cap.~27) son, todos,
+factorizaciones de bajo rango de una matriz de co-ocurrencia bajo distintas geometrías (subespacio, cono no
+negativo, símplex, proximidad de paseo). Eckart--Young es el teorema recurrente.
+
+\paragraph{3. La inferencia variacional como motor generativo.} El ELBO (Vol.~I, Cap.~5) articula los VAE, la
+imputación (Vol.~II, Cap.~8), los modelos de tópicos (Vol.~IV, Cap.~21), los autoencoders de grafos (Cap.~29) y
+—en su forma jerárquica con \emph{score matching}— los modelos de difusión (Vol.~II, Cap.~12). Generar es acotar
+inferiormente una verosimilitud intratable.
+
+\paragraph{4. Punto fijo, contracción y mejora monótona.} El operador de Bellman es una contracción cuyo punto
+fijo es la solución óptima (Vol.~III, Caps.~14--15); el policy gradient y las cotas de mejora monótona
+(Caps.~13, 17) gobiernan la otra mitad del RL, y reaparecen en el alineamiento de LLMs vía RLHF/DPO (Vol.~IV,
+Cap.~23) y en los agentes como políticas de un POMDP (Vol.~IV, Cap.~24).
+
+\medskip
+\noindent Todo el deep learning aplicado del track se reduce, en última instancia, a estas cuatro operaciones
+sobre objetos clásicos del análisis, el álgebra lineal, la probabilidad y la optimización. Las arquitecturas
+cambian; la matemática persiste.

@@ -1,0 +1,84 @@
+\chapter{Medidas de centralidad}
+\label{ch:centrality}
+
+¿Qué nodo es ``importante''? Hay varias respuestas, cada una un objeto matemático distinto. Las más profundas son
+espectrales y conectan directamente con Perron--Frobenius (Vol.~I, Cap.~3).
+
+\section{Centralidades locales y de camino}
+
+\begin{itemize}
+\item \textbf{Grado}: $c_i^{\deg}=d_i$. Local, barata, miope.
+\item \textbf{Cercanía} (\emph{closeness}): $c_i^{\text{clo}}=(n-1)/\sum_j \mathrm{dist}(i,j)$; alto si $i$ está
+cerca de todos.
+\item \textbf{Intermediación} (\emph{betweenness}): $c_i^{\text{bet}}=\sum_{s\neq t}\sigma_{st}(i)/\sigma_{st}$,
+fracción de caminos mínimos $s\!\to\!t$ que pasan por $i$. Mide control de flujo; se computa en $O(nm)$
+(algoritmo de Brandes).
+\end{itemize}
+
+\section{Centralidad por autovector y Perron--Frobenius}
+
+\begin{definition}[Eigenvector centrality]
+Un nodo es importante si sus vecinos lo son: $c_i=\tfrac1\lambda\sum_j A_{ij}c_j$, es decir $Ac=\lambda c$. La
+centralidad es un autovector de $A$.
+\end{definition}
+
+\begin{theorem}[Existencia y unicidad; Perron--Frobenius]
+\label{thm:pf-centrality}
+Si $G$ es conexo y no dirigido (o fuertemente conexo y aperiódico si dirigido), la matriz $A\ge0$ irreducible
+tiene un autovalor $\lambda_{\max}>0$ \emph{simple} y dominante en módulo, cuyo autovector $c$ es \emph{positivo}
+(único salvo escala). Tomar $c$ como centralidad es entonces canónico: es el único autovector con todas las
+entradas no negativas.
+\end{theorem}
+
+\begin{remark}[Katz: regularizando autovectores]
+La centralidad de Katz $c=(I-\alpha A)^{-1}\mathbf 1=\sum_{k\ge0}\alpha^k A^k\mathbf 1$ (para $\alpha<1/\lambda_{\max}$)
+suma paseos de toda longitud con peso geométrico $\alpha^k$, evitando la degeneración de la centralidad por
+autovector en grafos dirigidos con nodos sumidero. PageRank es su variante normalizada y probabilística.
+\end{remark}
+
+\section{PageRank como distribución estacionaria}
+
+\begin{definition}[PageRank; Brin--Page 1998]
+Modelar un ``navegante aleatorio'' que con probabilidad $\alpha$ sigue una arista saliente al azar y con
+probabilidad $1-\alpha$ \emph{se teletransporta} a un nodo uniforme. La matriz de transición (\emph{Google
+matrix}) es
+\[
+G=\alpha\,P+(1-\alpha)\,\tfrac1n\mathbf 1\mathbf 1\T,\qquad P=D^{-1}A\ \text{(transición del paseo)},
+\]
+y el PageRank es la distribución estacionaria $\pi$ con $\pi\T G=\pi\T$.
+\end{definition}
+
+\begin{theorem}[Existencia, unicidad y convergencia]
+\label{thm:pagerank}
+$G$ es estocástica por filas, \emph{positiva} (toda entrada $>0$ gracias al término de teletransporte), luego
+irreducible y aperiódica. Por Perron--Frobenius (Vol.~I, Cap.~3, teorema de convergencia al equilibrio), existe una única
+$\pi>0$ estacionaria, y la \emph{iteración de potencias} $\pi_{t+1}\T=\pi_t\T G$ converge a $\pi$
+geométricamente con tasa igual al segundo autovalor, $\abs{\lambda_2(G)}\le\alpha$. Con $\alpha=0.85$, basta
+$O(\log(1/\varepsilon)/\log(1/\alpha))$ iteraciones para precisión $\varepsilon$.
+\end{theorem}
+
+\begin{proof}
+La estocasticidad es inmediata ($P$ es estocástica y el teletransporte también). La positividad estricta hace a
+$G$ primitiva, de modo que Perron--Frobenius garantiza autovalor dominante $1$ simple con autovector positivo
+$\pi$ y todos los demás autovalores de módulo $<1$. El teletransporte acota $\abs{\lambda_2(G)}\le\alpha$
+(amortigua el espectro de $P$ por el factor $\alpha$): de ahí la convergencia geométrica de la potencia con tasa
+$\alpha$.
+\end{proof}
+
+\begin{keybox}[La idea unificadora]
+PageRank es la \emph{misma} matemática que la convergencia al equilibrio de una cadena de Markov ergódica
+(Vol.~I, Cap.~3): la brecha espectral $1-\abs{\lambda_2}$ gobierna la velocidad de mezcla. El teletransporte no es
+un truco \emph{ad hoc} sino la regularización mínima que convierte una cadena posiblemente reducible/periódica en
+una primitiva, garantizando un único equilibrio. \emph{Personalized PageRank} (teletransporte hacia un nodo o
+conjunto fijo, no uniforme) reaparece en la desambiguación colectiva del Vol.~IV (Cap.~22) y en propagación de etiquetas semi-supervisada sobre grafos.
+\end{keybox}
+
+\begin{algorithm}[H]
+\caption{PageRank por iteración de potencias}
+$\pi\gets \tfrac1n\mathbf 1$\;
+\Repeat{$\norm{\pi-\pi_{\text{prev}}}_1<\varepsilon$}{
+  $\pi_{\text{prev}}\gets\pi$\;
+  $\pi\gets \alpha\,P\T\pi+(1-\alpha)\tfrac1n\mathbf 1$ \quad(producto disperso, $O(\abs E)$)\;
+}
+\KwRet{$\pi$ (normalizado)}\;
+\end{algorithm}

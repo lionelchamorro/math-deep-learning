@@ -1,0 +1,152 @@
+\chapter{Generative Adversarial Networks y teoría de juegos}
+\label{ch:gan}
+
+Una GAN es, literalmente, un juego de suma cero entre dos jugadores. El módulo se entiende plenamente con el
+aparato de la teoría de juegos: equilibrio de Nash, teorema minimax y la geometría de las dinámicas de
+gradiente simultáneo.
+
+\section{El juego adversarial}
+
+\begin{definition}[GAN; Goodfellow et al. 2014]
+Un generador $G\colon\mathcal Z\to\mathcal X$ transporta ruido $z\sim p_z$ a muestras $G(z)\sim p_g$; un
+discriminador $D\colon\mathcal X\to(0,1)$ estima la probabilidad de que su entrada sea real. El juego es
+\[
+\min_{G}\max_{D}\ V(D,G)=\E_{x\sim p_{\text{data}}}[\log D(x)]+\E_{z\sim p_z}\big[\log\big(1-D(G(z))\big)\big].
+\]
+\end{definition}
+
+\begin{proposition}[Discriminador óptimo]
+\label{prop:dopt}
+Para $G$ fijo, el discriminador óptimo es $D_G^\star(x)=\dfrac{p_{\text{data}}(x)}{p_{\text{data}}(x)+p_g(x)}$.
+\end{proposition}
+
+\begin{proof}
+$V(D,G)=\int \big(p_{\text{data}}(x)\log D(x)+p_g(x)\log(1-D(x))\big)\dd x$. El integrando, como función de
+$y=D(x)\in(0,1)$, es $a\log y+b\log(1-y)$ con $a=p_{\text{data}}(x)$, $b=p_g(x)$; su máximo está en
+$y^\star=a/(a+b)$ (derivada $a/y-b/(1-y)=0$). Maximizar puntualmente es lícito porque $D$ es arbitraria.
+\end{proof}
+
+\begin{theorem}[Objetivo reducido $=$ Jensen–Shannon; Goodfellow et al.]
+\label{thm:goodfellow}
+Sustituyendo $D_G^\star$, el objetivo del generador es
+\[
+C(G)=V(D_G^\star,G)=2\,\JS\big(p_{\text{data}}\,\|\,p_g\big)-\log 4,
+\]
+donde $\JS(P\|Q)=\tfrac12\KL(P\|\tfrac{P+Q}{2})+\tfrac12\KL(Q\|\tfrac{P+Q}{2})$. Como $\JS\ge0$ con igualdad
+sii $P=Q$, el mínimo global es $C(G)=-\log4$, alcanzado \emph{únicamente} cuando $p_g=p_{\text{data}}$.
+\end{theorem}
+
+\begin{proof}
+Con $m=\tfrac{p_{\text{data}}+p_g}{2}$,
+\[
+C(G)=\E_{p_{\text{data}}}\!\Big[\log\tfrac{p_{\text{data}}}{p_{\text{data}}+p_g}\Big]+\E_{p_g}\!\Big[\log\tfrac{p_g}{p_{\text{data}}+p_g}\Big]
+=-\log4+\KL\!\big(p_{\text{data}}\,\|\,m\big)+\KL\!\big(p_g\,\|\,m\big),
+\]
+sumando y restando $\log 2$ dentro de cada logaritmo. Los dos KL forman $2\,\JS(p_{\text{data}}\|p_g)$.
+\end{proof}
+
+\begin{keybox}
+La GAN ideal minimiza una \emph{divergencia} entre la distribución de datos y la del modelo. La elección de
+divergencia es el verdadero hiperparámetro de diseño: JS (GAN original), $f$-divergencias (f-GAN), o la distancia
+de Wasserstein (\cref{sec:wgan}). El problema práctico —inestabilidad, \emph{mode collapse}— surge cuando este
+ideal se reemplaza por un juego \emph{paramétrico} no convexo–no cóncavo, donde el equilibrio puede no existir o
+no ser alcanzable por gradiente.
+\end{keybox}
+
+\section{Teoría de juegos: equilibrio y minimax}
+
+\begin{definition}[Juego de suma cero y equilibrio de Nash]
+Dos jugadores con estrategias $u\in\mathcal U$, $w\in\mathcal W$ y pago $V(u,w)$ para uno (y $-V$ para el otro).
+Un par $(u^\star,w^\star)$ es \emph{equilibrio de Nash} si ninguno mejora desviándose unilateralmente:
+$V(u^\star,w)\le V(u^\star,w^\star)\le V(u,w^\star)$ —es decir, un \emph{punto de silla} de $V$.
+\end{definition}
+
+\begin{theorem}[Minimax de von Neumann, 1928]
+\label{thm:minimax}
+Para un juego finito de suma cero con matriz de pagos $A\in\R^{m\times n}$ y estrategias mixtas
+$u\in\Delta_m$, $w\in\Delta_n$ (símplices de probabilidad),
+\[
+\max_{u\in\Delta_m}\ \min_{w\in\Delta_n}\ u\T A w=\min_{w\in\Delta_n}\ \max_{u\in\Delta_m}\ u\T A w.
+\]
+El valor común es el \emph{valor del juego} y existe un equilibrio de Nash en estrategias mixtas.
+\end{theorem}
+
+\begin{proof}[Vía dualidad lineal]
+Para $w$ fijo, $\max_u u\T Aw=\max_i (Aw)_i$ (el máximo de una función lineal sobre el símplex se alcanza en un
+vértice). Luego $\min_w\max_u u\T Aw=\min_{w\in\Delta_n}\max_i (Aw)_i$, que es el programa lineal
+$\min\{v: Aw\le v\mathbf 1,\ \mathbf1\T w=1,\ w\ge0\}$. Su dual es
+$\max\{t: u\T A\ge t\mathbf1\T,\ \mathbf1\T u=1,\ u\ge0\}$, que es exactamente $\max_u\min_w u\T Aw$. La
+dualidad fuerte de la programación lineal (sin brecha, por factibilidad acotada de ambos) da la igualdad. La
+desigualdad fácil $\max_u\min_w\le\min_w\max_u$ vale siempre.
+\end{proof}
+
+\begin{remark}[Por qué las GAN oscilan]
+El teorema minimax garantiza un equilibrio cuando $V$ es \emph{cóncava–convexa} (como $u\T Aw$, bilineal). En
+el espacio de \emph{parámetros} de las redes, $V$ no lo es, y el equilibrio puede no existir. Más aún, incluso
+en el caso bilineal el \emph{descenso–ascenso por gradiente simultáneo} no converge: el campo vectorial del juego
+$F(u,w)=(\nabla_u V,-\nabla_w V)$ tiene jacobiano con autovalores \emph{imaginarios puros}, generando órbitas
+\emph{rotacionales} alrededor del equilibrio (cicla, no converge). Remedios: descenso \emph{alternado},
+\emph{extragradient}/optimismo, o términos de regularización que añaden una parte real negativa al espectro.
+\end{remark}
+
+\section{Wasserstein GAN: dualidad de Kantorovich--Rubinstein}
+\label{sec:wgan}
+
+La divergencia JS es problemática cuando los soportes de $p_{\text{data}}$ y $p_g$ son casi disjuntos
+(situación genérica si los datos viven en una variedad de baja dimensión): $\JS$ satura en $\log2$ y el gradiente
+respecto del generador se anula. La distancia de Wasserstein no tiene este defecto.
+
+\begin{definition}[Distancia de Wasserstein-1]
+$W_1(P,Q)=\inf_{\gamma\in\Pi(P,Q)}\E_{(x,y)\sim\gamma}\norm{x-y}$, donde $\Pi(P,Q)$ son los acoplamientos con
+marginales $P$ y $Q$ (transporte óptimo con coste $\norm{\cdot}$).
+\end{definition}
+
+\begin{theorem}[Dualidad de Kantorovich--Rubinstein]
+\label{thm:kr}
+\[
+W_1(P,Q)=\sup_{\norm{f}_{\mathrm{Lip}}\le1}\ \Big(\E_{x\sim P}[f(x)]-\E_{y\sim Q}[f(y)]\Big),
+\]
+el supremo sobre todas las funciones $1$-Lipschitz.
+\end{theorem}
+
+\begin{proof}[Esquema]
+Es el dual de Kantorovich del programa de transporte óptimo. El problema primal
+$\inf_\gamma\int\norm{x-y}\dd\gamma$ con restricciones de marginal tiene dual
+$\sup_{f,g}\{\int f\dd P+\int g\dd Q : f(x)+g(y)\le\norm{x-y}\}$. Para el coste métrico $\norm{x-y}$, la
+restricción óptima fuerza $g=-f$ con $f$ $1$-Lipschitz (la $c$-transformada coincide con la envolvente de
+Lipschitz), reduciendo el dual a la forma del enunciado. La ausencia de brecha es la dualidad fuerte del
+transporte óptimo (Kantorovich).
+\end{proof}
+
+\begin{keybox}[WGAN]
+\cref{thm:kr} convierte el ``crítico'' $f$ (ya no un clasificador, sino una función $1$-Lipschitz) en el
+estimador de $W_1$. El objetivo es $\min_G\max_{\norm{f}_{\mathrm{Lip}}\le1}\E_{p_{\text{data}}}[f]-\E_{p_g}[f]$.
+La restricción de Lipschitz se impone por \emph{weight clipping} (original) o, mejor, \emph{gradient penalty}
+$\lambda\,\E[(\norm{\nabla_{\hat x}f(\hat x)}-1)^2]$ sobre interpolaciones $\hat x$. Ventaja clave: $W_1(p_{\text{data}},p_g)$ es continua y diferenciable c.t.p.\ en los parámetros del generador bajo
+hipótesis suaves (Arjovsky et al. 2017), por lo que provee gradiente \emph{útil} aun con soportes disjuntos —
+exactamente donde la JS falla.
+\end{keybox}
+
+\begin{algorithm}[H]
+\caption{WGAN con \emph{gradient penalty}}
+\For{cada iteración}{
+  \For{$n_{\text{crit}}$ pasos}{
+    muestrear reales $x\sim p_{\text{data}}$, latentes $z\sim p_z$, $\epsilon\sim U[0,1]$\;
+    $\hat x\gets \epsilon x+(1-\epsilon)G(z)$\;
+    $L_D\gets \E[f(G(z))]-\E[f(x)]+\lambda\,\E[(\norm{\nabla_{\hat x}f(\hat x)}-1)^2]$\;
+    actualizar crítico $f$ por descenso en $L_D$\;
+  }
+  actualizar generador $G$ por descenso en $-\E_{z}[f(G(z))]$\;
+}
+\end{algorithm}
+
+\section*{Cierre del Volumen I}
+\addcontentsline{toc}{section}{Cierre del Volumen I}
+
+Los seis módulos comparten una misma moraleja: cada arquitectura es la \emph{realización computable} de un objeto
+matemático clásico. Las densas materializan teoremas de aproximación en espacios de funciones; las convolucionales,
+la diagonalización de Fourier de operadores equivariantes; las recurrentes, sistemas dinámicos y procesos de
+Markov; la optimización, la teoría de convergencia de primer orden sobre paisajes no convexos; los autoencoders,
+la geometría de subespacios/variedades y la inferencia variacional, leídos a través de las colas vía EVT; las GAN,
+los equilibrios de juegos de suma cero y el transporte óptimo. El resto del track (especialización, RL, NLP, grafos)
+se construye sobre estos cimientos, que los volúmenes siguientes retoman explícitamente.

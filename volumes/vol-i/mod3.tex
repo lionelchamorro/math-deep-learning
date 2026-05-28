@@ -1,0 +1,142 @@
+\chapter{Redes recurrentes y procesos estocásticos}
+\label{ch:rnn}
+
+\section{La RNN como sistema dinámico no autónomo}
+
+\begin{definition}[RNN de Elman]
+Dada una secuencia $(x_t)_{t=1}^T$, una RNN mantiene un estado oculto $h_t\in\R^n$ por la recursión
+\[
+h_t=\sigma(W_{hh}h_{t-1}+W_{xh}x_t+b),\qquad y_t=W_{hy}h_t,
+\]
+con $h_0$ dado. Es un sistema dinámico \emph{no autónomo} (forzado por $x_t$) y \emph{con pesos compartidos}
+en el tiempo: $W_{hh},W_{xh}$ no dependen de $t$.
+\end{definition}
+
+El entrenamiento usa \emph{backpropagation through time} (BPTT): se desenrolla la recursión y se aplica
+\cref{thm:backprop} sobre el grafo temporal. El fenómeno central —y la razón de existir de LSTM/GRU— es el
+comportamiento del gradiente a lo largo del tiempo.
+
+\section{Gradientes que desvanecen y explotan}
+
+\begin{theorem}[Producto de Jacobianos y radio espectral]
+\label{thm:vanishing}
+Sea $C$ la pérdida y $h_t$ el estado. El gradiente de largo alcance factoriza como
+\[
+\frac{\partial C}{\partial h_k}=\frac{\partial C}{\partial h_t}\prod_{i=k+1}^{t}\frac{\partial h_i}{\partial h_{i-1}},
+\qquad
+\frac{\partial h_i}{\partial h_{i-1}}=\diag\!\big(\sigma'(z_i)\big)\,W_{hh},
+\quad z_i=W_{hh}h_{i-1}+W_{xh}x_i+b.
+\]
+Sea $\gamma=\sup_t\norm{\diag(\sigma'(z_t))}$ (p.\,ej. $\gamma=1$ para tanh, $\tfrac14$ para sigmoide) y
+$\rho$ el mayor valor singular de $W_{hh}$. Entonces
+\[
+\Big\|\frac{\partial h_t}{\partial h_k}\Big\|\le (\gamma\rho)^{\,t-k}.
+\]
+Si $\gamma\rho<1$, el gradiente \emph{se desvanece} exponencialmente; si el menor valor singular de
+$\diag(\sigma')W_{hh}$ excede $1$ uniformemente, el gradiente \emph{explota}.
+\end{theorem}
+
+\begin{proof}
+La factorización es regla de la cadena sobre la recursión. La cota submultiplicativa de la norma da
+$\norm{\prod_{i}\frac{\partial h_i}{\partial h_{i-1}}}\le\prod_i\norm{\diag(\sigma'(z_i))}\,\norm{W_{hh}}
+\le(\gamma\rho)^{t-k}$. La explosión es la cota inferior análoga con el menor valor singular.
+\end{proof}
+
+\begin{remark}[Diagnóstico espectral, Pascanu et al. 2013]
+La condición \emph{suficiente} para el desvanecimiento es $\rho<1/\gamma$; la condición \emph{necesaria} para la
+explosión es $\rho>1/\gamma$. El régimen útil ($\gamma\rho\approx1$) es un filo: por eso se usan
+inicializaciones ortogonales de $W_{hh}$ ($\rho=1$) y \emph{gradient clipping} para acotar la explosión.
+\end{remark}
+
+\section{LSTM y el \emph{constant error carousel}}
+
+La LSTM (Hochreiter–Schmidhuber, 1997) introduce un estado de celda $c_t$ con una ruta de gradiente
+\emph{aditiva} que evita el producto multiplicativo de Jacobianos.
+
+\begin{definition}[LSTM]
+Con $[\,\cdot\,]$ la concatenación $(h_{t-1},x_t)$ y compuertas $\sigma=\mathrm{sigmoide}$,
+\[
+\begin{aligned}
+f_t&=\sigma(W_f[h_{t-1},x_t]+b_f) &&\text{(\emph{forget})}, &
+i_t&=\sigma(W_i[\cdot]+b_i) &&\text{(\emph{input})},\\
+o_t&=\sigma(W_o[\cdot]+b_o) &&\text{(\emph{output})}, &
+\tilde c_t&=\tanh(W_c[\cdot]+b_c) &&\text{(candidato)},
+\end{aligned}
+\]
+\[
+c_t=f_t\odot c_{t-1}+i_t\odot\tilde c_t,\qquad h_t=o_t\odot\tanh(c_t).
+\]
+\end{definition}
+
+\begin{proposition}[Por qué la LSTM mitiga el desvanecimiento]
+La derivada de la ruta de celda es $\dfrac{\partial c_t}{\partial c_{t-1}}=\diag(f_t)$ (más términos por la
+dependencia de las compuertas en $h_{t-1}$). Cuando la \emph{forget gate} $f_t\approx\mathbf 1$, el gradiente a
+lo largo de $c$ se propaga con factor $\approx1$ —el \emph{constant error carousel}— en vez del factor
+$\gamma\rho<1$ de la RNN simple.
+\end{proposition}
+
+La GRU (Cho et al., 2014) fusiona compuertas: con \emph{reset} $r_t$ y \emph{update} $z_t$,
+\[
+\tilde h_t=\tanh\!\big(W[r_t\odot h_{t-1},x_t]\big),\qquad
+h_t=(1-z_t)\odot h_{t-1}+z_t\odot\tilde h_t,
+\]
+una interpolación convexa entre memoria y candidato; misma idea aditiva, menos parámetros.
+
+\begin{algorithm}[H]
+\caption{BPTT con \emph{clipping}}
+desenrollar la red en $t=1,\dots,T$ y computar $h_t$ (forward)\;
+$g\gets 0$\;
+\For{$t=T$ \KwTo $1$}{
+  acumular $\partial C/\partial h_t$ y propagar a $W_{hh},W_{xh}$ vía \cref{thm:backprop}\;
+}
+\If{$\norm{g}>\tau$}{$g\gets \tau\, g/\norm{g}$ \quad(\emph{gradient clipping})}
+$\theta\gets\theta-\eta\,g$\;
+\end{algorithm}
+
+\section{Procesos estocásticos: el marco probabilístico de las secuencias}
+
+Modelar secuencias \emph{es} modelar un proceso estocástico $(X_t)$. La estructura mínima que hace tratable la
+recursión es la markoviana.
+
+\begin{definition}[Cadena de Markov]
+$(X_t)$ es de Markov si $\Prob(X_{t+1}\mid X_{t},\dots,X_0)=\Prob(X_{t+1}\mid X_t)$. En espacio finito queda
+descrita por la matriz de transición $P_{ij}=\Prob(X_{t+1}=j\mid X_t=i)$, estocástica por filas.
+\end{definition}
+
+\begin{proposition}[Chapman–Kolmogorov]
+$P^{(n+m)}=P^{(n)}P^{(m)}$; en particular la transición a $n$ pasos es $P^n$.
+\end{proposition}
+
+\begin{theorem}[Perron–Frobenius y convergencia al equilibrio]
+\label{thm:perron}
+Si $P$ es irreducible y aperiódica (cadena \emph{ergódica}), entonces $1$ es autovalor simple de $P$, dominante
+en módulo, con autovector izquierdo positivo $\pi$ ($\pi P=\pi$, $\sum_i\pi_i=1$), y
+$P^n\to \mathbf 1\,\pi\T$. La distribución de $X_t$ converge a la estacionaria $\pi$ con tasa geométrica
+$|\lambda_2|^n$, donde $\lambda_2$ es el segundo autovalor (la \emph{brecha espectral} $1-|\lambda_2|$ gobierna
+la velocidad de mezcla).
+\end{theorem}
+
+\begin{remark}[De HMM a RNN]
+Un \emph{Hidden Markov Model} agrega un estado latente discreto $S_t$ markoviano y observaciones
+$X_t\mid S_t$; la inferencia exacta es \emph{forward–backward} (sumas-productos) y la decodificación es
+\emph{Viterbi} (máx-suma). La RNN generaliza el HMM en dos ejes: estado \emph{continuo} y de \emph{alta
+dimensión}, y transición \emph{no lineal aprendida}. El precio es que se pierde la inferencia exacta: la RNN
+no marginaliza estados, los propaga deterministamente.
+\end{remark}
+
+\begin{theorem}[Filtro de Kalman: inferencia exacta en el caso lineal-gaussiano]
+Para el modelo de espacio de estados $s_t=A s_{t-1}+w_t$, $x_t=H s_t+v_t$ con $w_t\sim\mathcal N(0,Q)$,
+$v_t\sim\mathcal N(0,R)$ independientes, el posterior $p(s_t\mid x_{1:t})$ es gaussiano y se actualiza
+exactamente por las ecuaciones de predicción y corrección de Kalman; es el filtro bayesiano óptimo (mínimo error
+cuadrático medio) en esta clase.
+\end{theorem}
+
+\begin{linkbox}
+Las RNN, los HMM, los modelos de espacio de estados (incluyendo los modernos \emph{structured state space},
+S4/Mamba) y los Transformers causales son \emph{todos} parametrizaciones de un mismo objeto: la factorización
+autorregresiva $p(x_{1:T})=\prod_t p(x_t\mid x_{<t})$. Difieren en \emph{cómo} resumen el pasado: estado
+recurrente finito (RNN/SSM) versus atención sobre todo el historial (Transformer). La teoría de procesos
+estocásticos —estacionariedad, ergodicidad, mezcla— es el lenguaje común que permite comparar su capacidad de
+capturar dependencias de largo alcance. Los S4 explotan, además, una conexión directa con \cref{ch:cnn}: la
+recurrencia lineal se computa como una convolución larga, diagonalizable por FFT.
+\end{linkbox}

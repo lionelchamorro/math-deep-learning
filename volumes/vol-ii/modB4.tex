@@ -1,0 +1,79 @@
+\chapter{Modelos multimodales}
+\label{ch:multimodal}
+
+Alinear modalidades (imagen--texto, audio--video) se reduce a aprender un \emph{espacio de embeddings común} donde
+pares correspondientes quedan próximos. El estimador es contrastivo, y su fundamento es teórico-informativo.
+
+\section{Aprendizaje contrastivo y la pérdida InfoNCE}
+
+\begin{definition}[InfoNCE]
+Dado un par positivo $(x,y)$ (p.\,ej.\ imagen y su descripción) y $N-1$ negativos $\{y_j^-\}$, con
+codificadores $f,g$ y similitud $s(x,y)=f(x)\T g(y)/\tau$ (temperatura $\tau$),
+\[
+\mathcal L_{\text{InfoNCE}}=-\,\E\Big[\log\frac{e^{s(x,y)}}{e^{s(x,y)}+\sum_{j}e^{s(x,y_j^-)}}\Big].
+\]
+Es una entropía cruzada de clasificación: ``¿cuál de los $N$ candidatos es el verdadero par de $x$?''.
+\end{definition}
+
+\begin{theorem}[InfoNCE acota la información mutua; van den Oord et al.\ 2018]
+\label{thm:infonce}
+Con $N$ candidatos (1 positivo, $N-1$ negativos i.i.d.\ del marginal),
+\[
+I(X;Y)\ \ge\ \log N-\mathcal L_{\text{InfoNCE}}.
+\]
+Minimizar InfoNCE maximiza una cota inferior de $I(X;Y)$; la cota se ajusta al crecer $N$ (de ahí la importancia
+de muchos negativos, p.\,ej.\ batches grandes o colas de memoria).
+\end{theorem}
+
+\begin{proof}[Idea]
+El clasificador óptimo de Bayes para identificar el positivo asigna probabilidad
+$\propto p(y\mid x)/p(y)$. Sustituyendo el score óptimo $s^\star(x,y)=\log\frac{p(y\mid x)}{p(y)}+\text{const}$ en
+la pérdida y acotando la esperanza del logaritmo de la suma de razones de densidad por la desigualdad de Jensen se
+obtiene $\mathcal L_{\text{InfoNCE}}\ge\log N - I(X;Y)$, equivalente al enunciado.
+\end{proof}
+
+\section{CLIP: alineación imagen--texto}
+
+CLIP (Radford et al.\ 2021) entrena un codificador de imagen $f$ y uno de texto $g$ con InfoNCE \emph{simétrica}
+sobre un batch de $N$ pares: la matriz de similitudes $S_{ij}=f(x_i)\T g(t_j)/\tau$ se entrena para ser diagonal,
+minimizando la entropía cruzada por filas (imagen$\to$texto) y por columnas (texto$\to$imagen). El resultado es un
+espacio donde la búsqueda \emph{cross-modal} y la clasificación \emph{zero-shot} (comparar la imagen con
+\emph{prompts} de texto de cada clase) emergen de la geometría aprendida.
+
+\section{Geometría del óptimo: alineación y uniformidad}
+
+\begin{theorem}[Alineación y uniformidad; Wang--Isola 2020]
+\label{thm:align}
+En la esfera unidad, la pérdida contrastiva con normalización $\ell_2$ se descompone asintóticamente
+($N\to\infty$) en dos objetivos:
+\[
+\mathcal L_{\text{align}}=\E_{(x,y)\,\text{pos}}\norm{f(x)-g(y)}^2,\qquad
+\mathcal L_{\text{unif}}=\log\E_{x,x'}\,e^{-t\norm{f(x)-f(x')}^2}.
+\]
+La \emph{alineación} acerca pares positivos; la \emph{uniformidad} distribuye los embeddings sobre la esfera
+maximizando entropía. Su óptimo conjunto es la distribución uniforme sobre la hiperesfera sujeta a colapsar los
+positivos.
+\end{theorem}
+
+\begin{remark}[Colapso]
+Sin el término de uniformidad (o con negativos insuficientes) el óptimo trivial es el \emph{colapso}: todos los
+embeddings al mismo punto, $\mathcal L_{\text{align}}=0$. Los negativos —o, en métodos sin negativos como
+BYOL/SimSiam, el \emph{stop-gradient} y el predictor asimétrico— son justamente lo que impide ese colapso.
+\end{remark}
+
+\begin{keybox}[Fusión versus alineación]
+Hay dos estrategias multimodales. \emph{Alineación} (CLIP): dos torres separadas, espacio compartido, ideal para
+recuperación y zero-shot. \emph{Fusión} (cross-attention): una modalidad consulta a la otra
+($Q$ de texto, $K,V$ de imagen, vía el mecanismo del Cap.~9), ideal para generación condicionada y razonamiento
+conjunto (VQA, modelos de visión-lenguaje). Los sistemas modernos combinan ambas: alineación contrastiva para
+preentrenar codificadores, fusión por atención para las tareas generativas.
+\end{keybox}
+
+\begin{algorithm}[H]
+\caption{Entrenamiento CLIP (InfoNCE simétrica)}
+\KwIn{batch de $N$ pares $(x_i,t_i)$}
+$u_i\gets f(x_i)/\norm{f(x_i)}$;\quad $v_i\gets g(t_i)/\norm{g(t_i)}$\;
+$S\gets U V\T/\tau$ \quad($N\times N$ logits)\;
+$\mathcal L\gets \tfrac12\big[\mathrm{CE}(S,\,\mathrm{diag})+\mathrm{CE}(S\T,\,\mathrm{diag})\big]$\;
+descender $\nabla\mathcal L$\;
+\end{algorithm}

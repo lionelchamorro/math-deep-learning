@@ -1,0 +1,100 @@
+\chapter{Diferencias temporales, Q-learning y Bellman}
+\label{ch:td}
+
+El linaje de valor descansa sobre un único hecho analítico: el operador de Bellman es una contracción, y por el
+teorema de punto fijo de Banach tiene un único punto fijo al que toda iteración converge geométricamente.
+
+\section{Ecuaciones y operadores de Bellman}
+
+\begin{definition}[Operadores de Bellman]
+Sobre el espacio $(\R^{\mathcal S},\norm{\cdot}_\infty)$ se definen, para evaluación de $\pi$ y para control,
+\[
+\begin{aligned}
+(T^\pi V)(s)&=\sum_a\pi(a\mid s)\Big(r(s,a)+\gamma\sum_{s'}P(s'\mid s,a)V(s')\Big),\\[2pt]
+(T^\star V)(s)&=\max_a\Big(r(s,a)+\gamma\sum_{s'}P(s'\mid s,a)V(s')\Big).
+\end{aligned}
+\]
+\end{definition}
+
+\begin{theorem}[Contracción de Bellman]
+\label{thm:contraction}
+$T^\pi$ y $T^\star$ son $\gamma$-contracciones en norma del supremo: para todo $U,V$,
+$\norm{T V-T U}_\infty\le\gamma\norm{V-U}_\infty$. En consecuencia (Banach) cada uno tiene un \emph{único} punto
+fijo —$V^\pi$ y $V^\star$ respectivamente— y la iteración $V_{k+1}=T V_k$ converge geométricamente:
+$\norm{V_k-V^\star}_\infty\le\gamma^k\norm{V_0-V^\star}_\infty$.
+\end{theorem}
+
+\begin{proof}
+Para $T^\star$ (el caso $T^\pi$ es análogo sin el $\max$). Usando $\abs{\max_a f(a)-\max_a g(a)}\le\max_a\abs{f(a)-g(a)}$,
+\[
+\abs{(T^\star V)(s)-(T^\star U)(s)}\le\gamma\max_a\sum_{s'}P(s'\mid s,a)\abs{V(s')-U(s')}\le\gamma\norm{V-U}_\infty,
+\]
+porque $\sum_{s'}P(s'\mid s,a)=1$. Tomando supremo en $s$ se obtiene la contracción. El resto es el teorema de
+Banach: la sucesión $V_k$ es de Cauchy, converge al punto fijo, y la cota geométrica sale por inducción.
+\end{proof}
+
+\begin{remark}
+$\gamma<1$ es lo que hace contracción al operador: convierte un problema de horizonte infinito en uno con
+``memoria'' geométricamente decreciente. Para $\gamma=1$ se necesita estructura adicional (estados absorbentes,
+problemas episódicos propios) para garantizar convergencia.
+\end{remark}
+
+\section{Diferencias temporales como aproximación estocástica}
+
+Cuando $P,r$ son desconocidos, no podemos aplicar $T^\pi$ exactamente, pero podemos muestrear transiciones. TD(0)
+reemplaza la esperanza por una muestra y actualiza incrementalmente:
+\[
+V(s_t)\leftarrow V(s_t)+\alpha_t\,\underbrace{\big(r_t+\gamma V(s_{t+1})-V(s_t)\big)}_{\delta_t:\ \text{error TD}}.
+\]
+
+\begin{theorem}[Convergencia de TD(0); Tsitsiklis--Van Roy 1997]
+\label{thm:td}
+En el caso tabular (o con aproximación lineal y muestreo on-policy), si los pasos cumplen las condiciones de
+Robbins--Monro $\sum_t\alpha_t=\infty$, $\sum_t\alpha_t^2<\infty$ (Vol.~I, Cap.~4), entonces $V\to V^\pi$ casi
+seguramente.
+\end{theorem}
+
+\begin{remark}[TD es aproximación estocástica del punto fijo de Bellman]
+El error TD $\delta_t$ es una muestra insesgada de $(T^\pi V)(s_t)-V(s_t)$. TD(0) es entonces el esquema de
+Robbins--Monro para hallar la raíz de $T^\pi V-V=0$, es decir el punto fijo de \cref{thm:contraction}. Esto
+conecta directamente el RL con la teoría de optimización estocástica del Vol.~I.
+\end{remark}
+
+\section{Q-learning: control off-policy}
+
+Q-learning aprende $Q^\star$ \emph{sin} seguir la política óptima (off-policy), aplicando la versión muestreada de
+$T^\star$ sobre pares estado-acción:
+\[
+Q(s_t,a_t)\leftarrow Q(s_t,a_t)+\alpha_t\Big(r_t+\gamma\max_{a'}Q(s_{t+1},a')-Q(s_t,a_t)\Big).
+\]
+
+\begin{theorem}[Convergencia de Q-learning; Watkins--Dayan 1992]
+\label{thm:watkins}
+En el caso tabular, si todo par $(s,a)$ se visita infinitas veces y los pasos satisfacen Robbins--Monro, entonces
+$Q\to Q^\star$ casi seguramente.
+\end{theorem}
+
+\begin{proof}[Idea]
+Es un teorema de aproximación estocástica para operadores de contracción (Jaakkola--Jordan--Singh): el proceso
+$Q_{t+1}=(1-\alpha_t)Q_t+\alpha_t(\mathcal H Q_t+\text{ruido})$ con $\mathcal H$ una $\gamma$-contracción de punto
+fijo $Q^\star$ y ruido de media condicional nula y varianza acotada converge a $Q^\star$ bajo las condiciones de
+paso. La contracción es \cref{thm:contraction} sobre $Q$.
+\end{proof}
+
+\begin{remark}[TD($\lambda$): el espectro entre TD y Monte Carlo]
+El retorno-$\lambda$ promedia geométricamente los retornos a $n$ pasos:
+$G_t^\lambda=(1-\lambda)\sum_{n\ge1}\lambda^{n-1}G_t^{(n)}$, con $\lambda=0$ recuperando TD(0) (máximo
+bootstrapping, mínima varianza, sesgado) y $\lambda=1$ recuperando Monte Carlo (sin bootstrapping, insesgado, alta
+varianza). Las \emph{eligibility traces} lo implementan en línea con coste $O(\abs{\mathcal S})$ por paso. El
+parámetro $\lambda$ es la perilla bias--varianza, que reaparece en GAE (Cap.~16).
+\end{remark}
+
+\begin{algorithm}[H]
+\caption{Q-learning tabular}
+inicializar $Q$ arbitrario\;
+\For{cada episodio, cada paso $t$}{
+  elegir $a_t$ con política $\varepsilon$-greedy sobre $Q(s_t,\cdot)$\;
+  observar $r_t,s_{t+1}$\;
+  $Q(s_t,a_t)\gets Q(s_t,a_t)+\alpha\big(r_t+\gamma\max_{a'}Q(s_{t+1},a')-Q(s_t,a_t)\big)$\;
+}
+\end{algorithm}

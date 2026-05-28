@@ -1,0 +1,142 @@
+\chapter{Autoencoders y teoría de valores extremos}
+\label{ch:ae-evt}
+
+El temario empareja autoencoders con la teoría de valores extremos (EVT). La conexión no es casual: el
+autoencoder produce un \emph{score} de reconstrucción cuya \emph{cola} debe modelarse para fijar umbrales de
+anomalía, y la EVT es precisamente la teoría asintótica de las colas y los máximos.
+
+\section{Autoencoders: reconstrucción y subespacios principales}
+
+\begin{definition}[Autoencoder]
+Un autoencoder es un par codificador/decodificador $g_\phi\colon\mathcal X\to\mathcal Z$,
+$f_\theta\colon\mathcal Z\to\mathcal X$ con $\dim\mathcal Z<\dim\mathcal X$ (\emph{bottleneck}), entrenado para
+minimizar la reconstrucción $\mathcal L(\theta,\phi)=\E_{x}\norm{x-f_\theta(g_\phi(x))}^2$.
+\end{definition}
+
+\begin{theorem}[Autoencoder lineal $=$ PCA; Baldi–Hornik 1989]
+\label{thm:ae-pca}
+Sea $g_\phi(x)=Wx$, $f_\theta(z)=Uz$ con $W\in\R^{k\times d}$, $U\in\R^{d\times k}$, datos centrados con
+covarianza $\Sigma=\E[xx\T]$. El mínimo de $\E\norm{x-UWx}^2$ se alcanza cuando $UW$ es el proyector ortogonal
+sobre el subespacio generado por los $k$ autovectores principales de $\Sigma$. Todo otro punto crítico
+(combinación de $k$ autovectores no dominantes) es un punto silla. Las soluciones óptimas forman una clase de
+equivalencia bajo $U\mapsto UR$, $W\mapsto R^{-1}W$ ($R\in GL_k$): el AE recupera el \emph{subespacio} principal,
+no los ejes individuales.
+\end{theorem}
+
+\begin{proof}[Vía Eckart–Young–Mirsky]
+El problema es $\min_{\rank M\le k}\E\norm{x-Mx}^2$ con $M=UW$. Para datos con covarianza $\Sigma$ esto equivale a
+$\min_{\rank M\le k}\tr\big((I-M)\Sigma(I-M)\T\big)$, minimizado por la mejor aproximación de rango $k$. Por
+Eckart–Young–Mirsky, ésta es la truncación SVD/espectral: $M^\star=\sum_{j=1}^k u_j u_j\T$ con $u_j$ los
+autovectores de los $k$ mayores autovalores de $\Sigma$. El carácter de silla de los demás críticos surge de que
+sustituir un autovector dominante por uno menor aumenta la energía residual en la dirección de mayor varianza.
+\end{proof}
+
+\begin{theorem}[Eckart–Young–Mirsky]
+Dada $A$ con SVD $A=\sum_i\sigma_i u_i v_i\T$ ($\sigma_1\ge\sigma_2\ge\cdots$), la mejor aproximación de rango
+$\le k$ en norma de Frobenius (y espectral) es $A_k=\sum_{i\le k}\sigma_i u_i v_i\T$, con error
+$\norm{A-A_k}_F^2=\sum_{i>k}\sigma_i^2$.
+\end{theorem}
+
+\begin{keybox}[El bottleneck no lineal]
+Con $\sigma$ no lineal, el autoencoder aprende una \emph{variedad} de dimensión $\le k$ —no un subespacio
+afín— que mejor reconstruye los datos: una generalización no lineal de PCA. Las variantes regularizan esa
+variedad: el \emph{denoising AE} reconstruye $x$ desde $x+\text{ruido}$ (aprende la dirección hacia la variedad
+de datos, ligada al \emph{score} $\nabla\log p$, cf.\ modelos de difusión, Vol.\ II); el \emph{contractive AE}
+penaliza $\norm{\partial g_\phi/\partial x}_F^2$ (insensibilidad local).
+\end{keybox}
+
+\section{Autoencoder variacional (VAE) y el ELBO}
+
+El VAE (Kingma–Welling, 2014) convierte el autoencoder en un \emph{modelo generativo} probabilístico
+$p_\theta(x)=\int p_\theta(x\mid z)\,p(z)\dd z$ con prior $p(z)=\mathcal N(0,I)$.
+
+\begin{theorem}[Cota inferior de la evidencia (ELBO)]
+\label{thm:elbo}
+Para cualquier distribución variacional $q_\phi(z\mid x)$,
+\[
+\log p_\theta(x)=\underbrace{\E_{q_\phi}\!\big[\log p_\theta(x\mid z)\big]-\KL\!\big(q_\phi(z\mid x)\,\|\,p(z)\big)}_{\text{ELBO}(\theta,\phi;x)}
+\;+\;\KL\!\big(q_\phi(z\mid x)\,\|\,p_\theta(z\mid x)\big).
+\]
+Como el último término es $\ge0$, ELBO es una cota inferior de $\log p_\theta(x)$, ajustada cuando
+$q_\phi(z\mid x)=p_\theta(z\mid x)$.
+\end{theorem}
+
+\begin{proof}
+Partiendo de la identidad de Bayes $\log p_\theta(x)=\log p_\theta(x,z)-\log p_\theta(z\mid x)$, tómese
+$\E_{q_\phi(z\mid x)}$ de ambos lados (el lado izquierdo no depende de $z$):
+\[
+\log p_\theta(x)=\E_{q_\phi}\!\big[\log p_\theta(x,z)-\log q_\phi(z\mid x)\big]+\E_{q_\phi}\!\big[\log q_\phi(z\mid x)-\log p_\theta(z\mid x)\big].
+\]
+El primer paréntesis es el ELBO (al separar $p_\theta(x,z)=p_\theta(x\mid z)p(z)$); el segundo es
+$\KL(q_\phi\|p_\theta(\cdot\mid x))\ge0$.
+\end{proof}
+
+\begin{remark}[Truco de reparametrización]
+Para optimizar el ELBO por gradiente respecto de $\phi$ a través de una esperanza sobre $q_\phi$, se escribe
+$z=\mu_\phi(x)+\sigma_\phi(x)\odot\epsilon$, $\epsilon\sim\mathcal N(0,I)$. Así
+$\nabla_\phi\E_{q_\phi}[h(z)]=\E_{\epsilon}[\nabla_\phi h(\mu_\phi+\sigma_\phi\odot\epsilon)]$: el gradiente
+\emph{atraviesa} la muestra con varianza mucho menor que el estimador score-function (REINFORCE).
+\end{remark}
+
+\section{Teoría de valores extremos}
+
+¿Cómo se comporta el máximo de muchas reconstrucciones, o la cola del error? La EVT da el análogo del Teorema
+Central del Límite pero para \emph{máximos}.
+
+\begin{theorem}[Fisher–Tippett–Gnedenko]
+\label{thm:ftg}
+Sean $X_1,\dots,X_n$ i.i.d.\ con $M_n=\max_i X_i$. Si existen normalizaciones $a_n>0$, $b_n\in\R$ tales que
+$(M_n-b_n)/a_n\cd G$ con $G$ no degenerada, entonces $G$ pertenece a la familia de \emph{valor extremo
+generalizado} (GEV):
+\[
+G_\xi(z)=\exp\!\Big(-\big(1+\xi z\big)_+^{-1/\xi}\Big),\qquad \xi\in\R,
+\]
+con el caso $\xi\to0$ entendido como $\exp(-e^{-z})$. Los tres tipos clásicos son: Gumbel ($\xi=0$, colas
+ligeras), Fréchet ($\xi>0$, colas pesadas) y Weibull ($\xi<0$, soporte acotado superiormente).
+\end{theorem}
+
+\begin{proof}[Estructura]
+El argumento es la \emph{max-estabilidad}: si el límite $G$ existe, debe satisfacer $G^n(a_n z+b_n)=G(z)$ para
+todo $n$ (porque $M_{nk}$ es el máximo de $k$ bloques de tamaño $n$). Las únicas leyes max-estables —soluciones
+de esa ecuación funcional— son la familia GEV. La caracterización de los \emph{dominios de atracción} usa
+variación regular (teoría de Karamata): $F$ está en el dominio de Fréchet con índice $\alpha$ si y solo si
+$1-F$ es de variación regular de índice $-\alpha$ en $+\infty$.
+\end{proof}
+
+\begin{theorem}[Pickands–Balkema–de Haan: excedentes sobre umbral]
+\label{thm:pbdh}
+$F$ está en algún dominio de atracción GEV si y solo si la distribución de los \emph{excedentes} sobre un umbral
+alto $u$ converge a una Pareto generalizada (GPD):
+\[
+\lim_{u\to x_F}\ \sup_{0\le y< x_F-u}\Big|\,\Prob(X-u\le y\mid X>u)-H_{\xi,\beta(u)}(y)\Big|=0,
+\quad
+H_{\xi,\beta}(y)=1-\Big(1+\tfrac{\xi y}{\beta}\Big)_+^{-1/\xi},
+\]
+con el mismo índice de cola $\xi$ que en \cref{thm:ftg}.
+\end{theorem}
+
+\begin{linkbox}[Autoencoder $+$ EVT $=$ detección de anomalías con garantías]
+El protocolo \emph{peaks-over-threshold} (POT) cierra el emparejamiento del módulo:
+\begin{enumerate}
+\item Entrenar un autoencoder sobre datos \emph{normales}; definir el \emph{score} de anomalía
+$s(x)=\norm{x-f_\theta(g_\phi(x))}$.
+\item Por \cref{thm:pbdh}, la cola $\{s>u\}$ del score sigue, asintóticamente, una GPD: ajustar $(\xi,\beta)$ por
+máxima verosimilitud sobre las excedencias.
+\item Fijar el umbral de alarma como el cuantil extremo $q_p$ de la GPD para una tasa de falsos positivos $p$
+\emph{controlada}, en vez de un percentil empírico (que no extrapola más allá de los datos observados).
+\end{enumerate}
+La EVT aporta lo que la estadística empírica no puede: estimación de cuantiles \emph{más extremos que cualquier
+muestra observada}, con un único parámetro de forma $\xi$ que resume el peso de la cola del error de
+reconstrucción. La misma teoría gobierna fenómenos vecinos en DL: la norma máxima de gradientes (para
+\emph{clipping}), la robustez adversarial (máximo de la pérdida en una bola) y el comportamiento del
+\emph{softmax} de margen máximo.
+\end{linkbox}
+
+\begin{algorithm}[H]
+\caption{Detección de anomalías AE + POT}
+entrenar AE en datos normales; calcular scores $\{s_i\}$ en validación\;
+elegir umbral piloto $u$ (p.\,ej.\ percentil 95)\;
+ajustar GPD $H_{\xi,\beta}$ por MLE a las excedencias $\{s_i-u: s_i>u\}$\;
+fijar alarma $\tau=u+\tfrac{\beta}{\xi}\big((p\, n/N_u)^{-\xi}-1\big)$ para falsos positivos objetivo $p$\;
+\KwRet{regla $s(x)>\tau\Rightarrow$ anomalía}\;
+\end{algorithm}

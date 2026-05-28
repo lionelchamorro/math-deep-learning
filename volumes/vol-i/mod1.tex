@@ -1,0 +1,205 @@
+\chapter{Redes densas y funciones no lineales}
+\label{ch:dense}
+
+\section{El objeto: el perceptrón multicapa como composición}
+
+\begin{definition}[Red feedforward densa]
+Dada una no linealidad $\sigma\colon\R\to\R$ aplicada coordenada a coordenada, una \emph{red densa}
+(\emph{multilayer perceptron}, MLP) de profundidad $L$ y anchos $(n_0,\dots,n_L)$ es la función
+$f_\theta\colon\R^{n_0}\to\R^{n_L}$,
+\[
+f_\theta = T_L\circ\sigma\circ T_{L-1}\circ\cdots\circ\sigma\circ T_1,
+\qquad T_\ell(z)=W_\ell z + b_\ell,\ W_\ell\in\R^{n_\ell\times n_{\ell-1}},\ b_\ell\in\R^{n_\ell},
+\]
+con $\theta=(W_\ell,b_\ell)_{\ell=1}^L$. Escribimos las \emph{preactivaciones} $z^\ell=W_\ell a^{\ell-1}+b_\ell$
+y las \emph{activaciones} $a^\ell=\sigma(z^\ell)$, con $a^0=x$ y $f_\theta(x)=z^L$.
+\end{definition}
+
+La pregunta matemática primaria es de \emph{aproximación}: ¿qué clase de funciones puede representar esta
+familia, y con qué coste en anchura/profundidad? Y de \emph{optimización}: ¿cómo se computa el gradiente
+para ajustar $\theta$? Tratamos ambas con rigor.
+
+\section{Teoremas de aproximación universal}
+
+El esquema clásico (una capa oculta) aproxima por sumas finitas de \emph{ridge functions}
+$x\mapsto\sigma(w\T x+b)$. Llamamos
+\[
+\Sigma_\sigma \defeq \Big\{\, x\mapsto \textstyle\sum_{j=1}^{N}\alpha_j\,\sigma(w_j\T x+b_j)\ :\ N\in\N,\ \alpha_j,b_j\in\R,\ w_j\in\R^{n}\,\Big\}.
+\]
+
+\begin{definition}[Función discriminatoria y sigmoidal]
+$\sigma$ es \emph{sigmoidal} si $\sigma(t)\to1$ ($t\to+\infty$) y $\sigma(t)\to0$ ($t\to-\infty$).
+Una medida con signo finita $\mu$ sobre el cubo $I_n=[0,1]^n$ es \emph{anulada} por $\sigma$ si
+$\int_{I_n}\sigma(w\T x+b)\dd\mu(x)=0$ para todo $w,b$. Decimos que $\sigma$ es \emph{discriminatoria}
+si la única medida con signo finita anulada por $\sigma$ es $\mu=0$.
+\end{definition}
+
+\begin{theorem}[Cybenko, 1989]
+\label{thm:cybenko}
+Si $\sigma$ es continua y discriminatoria, entonces $\Sigma_\sigma$ es densa en $\big(C(I_n),\norm{\cdot}_\infty\big)$.
+En particular esto vale para toda $\sigma$ sigmoidal continua.
+\end{theorem}
+
+\begin{proof}
+Sea $S=\overline{\Sigma_\sigma}\subseteq C(I_n)$, subespacio cerrado. Si $S\neq C(I_n)$, por
+Hahn–Banach existe un funcional lineal acotado $L\not\equiv0$ con $L|_S=0$. Por el teorema de
+representación de Riesz para $C(I_n)^*$, existe una medida de Radon con signo finita $\mu$ tal que
+$L(h)=\int_{I_n}h\dd\mu$ para toda $h\in C(I_n)$. Como $x\mapsto\sigma(w\T x+b)\in S$ para todo $w,b$,
+\[
+\int_{I_n}\sigma(w\T x+b)\dd\mu(x)=0\quad\forall\,w,b.
+\]
+Por ser $\sigma$ discriminatoria, $\mu=0$, luego $L\equiv0$, contradicción. Por tanto $S=C(I_n)$.
+
+\emph{(Toda sigmoidal continua es discriminatoria.)} Para $w,b,\varphi$ fijos, $\sigma(\lambda(w\T x+b)+\varphi)$
+converge puntualmente, cuando $\lambda\to\infty$, a la función indicadora del semiespacio $\{w\T x+b>0\}$
+(valiendo $\sigma(\varphi)$ sobre el hiperplano). Por convergencia dominada,
+$\int\sigma(\lambda(w\T x+b)+\varphi)\dd\mu\to \mu(\{w\T x+b>0\})+\sigma(\varphi)\,\mu(\{w\T x+b=0\})$,
+y por hipótesis la integral es $0$ para todo $\lambda$. Variando los parámetros se concluye que la transformada
+de $\mu$ se anula sobre todos los semiespacios, de donde $\mu$ anula toda función de la forma
+$x\mapsto e^{i s\T x}$ (vía funciones simples y luego $L^1$), es decir $\hat\mu\equiv0$; por inyectividad
+de la transformada de Fourier de medidas, $\mu=0$.
+\end{proof}
+
+\begin{remark}
+El teorema es de \emph{densidad}, no de \emph{tasa}: no acota $N$. Garantiza expresividad, no eficiencia.
+\end{remark}
+
+Hornik liberó la hipótesis de la forma de $\sigma$ y movió la aproximación a espacios $L^p$.
+
+\begin{theorem}[Hornik, 1991]
+\label{thm:hornik}
+Sea $\sigma$ acotada y no constante. Entonces $\Sigma_\sigma$ es densa en $L^p(\mu)$ para toda medida de
+probabilidad finita $\mu$ sobre $\R^n$ y todo $1\le p<\infty$. Si además $\sigma$ es continua, $\Sigma_\sigma$
+es densa en $C(K)$ con la norma uniforme sobre todo compacto $K$.
+\end{theorem}
+
+El resultado definitivo caracteriza \emph{exactamente} qué activaciones sirven.
+
+\begin{theorem}[Leshno–Lin–Pinkus–Schocken, 1993]
+\label{thm:leshno}
+Sea $\sigma\colon\R\to\R$ localmente acotada y continua salvo en un conjunto de medida nula. Entonces
+$\Sigma_\sigma$ es densa en $C(\R^n)$ (uniformemente sobre compactos) \textbf{si y solo si} $\sigma$ \emph{no}
+es (casi en todas partes) un polinomio.
+\end{theorem}
+
+\begin{proof}[Idea]
+\emph{Necesidad:} si $\sigma$ es polinomio de grado $k$, cada $\sigma(w\T x+b)$ es polinomio de grado $\le k$ en
+$x$, y sumas finitas también; el espacio de polinomios de grado $\le k$ es de dimensión finita y cerrado, no denso.
+\emph{Suficiencia:} si $\sigma\in C^\infty$ no polinómica, entonces existe un punto $t_0$ donde $\sigma^{(k)}(t_0)\neq0$
+para todo $k$. Derivando $b\mapsto\sigma(\lambda\,w\T x+b)$ en $b=t_0$ se obtienen, en el cierre de $\Sigma_\sigma$,
+todas las potencias $(w\T x)^k$; variando $w$ se generan todos los polinomios, densos en $C(K)$ por
+Stone–Weierstrass. El caso general se reduce a éste por convolución (mollifiers) sin salir del cierre.
+\end{proof}
+
+\begin{keybox}[Lectura matemática]
+El umbral de expresividad de una capa oculta es \emph{exactamente} ``$\sigma$ no es polinomio''.
+ReLU, sigmoide, tanh, GELU lo cumplen; la identidad y cualquier $\sigma$ polinómica colapsan la red a un
+modelo lineal/polinómico. La no linealidad no es un detalle de implementación: es la condición de densidad.
+\end{keybox}
+
+\section{Profundidad: por qué no basta una capa}
+
+La aproximación universal no dice nada sobre el \emph{coste}. La teoría de separación por profundidad
+muestra que la profundidad puede ser exponencialmente más eficiente que la anchura.
+
+\begin{theorem}[Separación por profundidad, Telgarsky 2016]
+\label{thm:telgarsky}
+Para cada $k\in\N$ existe una función $g_k\colon[0,1]\to[0,1]$ realizable por una red ReLU de
+profundidad $O(k^2)$ y anchura $O(1)$, tal que toda red ReLU de profundidad $O(k)$ y anchura $\le 2^{k}$
+difiere de $g_k$ en error $L^1$ al menos $\tfrac{1}{32}$.
+\end{theorem}
+
+\begin{proof}[Núcleo de la construcción]
+Sea $\Delta(x)=\min(2x,2-2x)$ la función triángulo (``\emph{tent map}''), realizable con dos ReLU:
+$\Delta(x)=2\,\sigma(x)-4\,\sigma(x-\tfrac12)$ con $\sigma=\ReLU$. La composición $\Delta^{\circ m}$ es una
+función \emph{diente de sierra} con $2^{m-1}$ picos. Una red profunda de $m$ capas la realiza con $O(m)$
+neuronas (composición), pero una red de anchura $w$ y profundidad $\ell$ es lineal a trozos con a lo sumo
+$O(w^{\ell})$ piezas (\cref{thm:regions}); para igualar $2^{m}$ oscilaciones con profundidad fija se
+requiere anchura exponencial. Un cómputo de las áreas entre la red somera y $\Delta^{\circ m}$ da la cota
+$\tfrac1{32}$.
+\end{proof}
+
+\begin{theorem}[Regiones lineales, Montúfar–Pascanu–Cho–Bengio 2014]
+\label{thm:regions}
+Una red ReLU con entrada $\R^{n_0}$, $L$ capas ocultas de ancho $n$ ($n\ge n_0$) particiona el dominio en a lo
+sumo $O\!\big((n/n_0)^{n_0(L-1)}\,n^{n_0}\big)$ regiones de linealidad, número que crece \emph{polinomialmente}
+en la anchura pero \emph{exponencialmente} en la profundidad.
+\end{theorem}
+
+\begin{remark}
+Cada capa ReLU pliega el espacio mediante una partición poliédrica; componer capas multiplica las particiones.
+Ésta es la versión geométrica de por qué ``profundo'' supera a ``ancho'': la complejidad de la partición es la
+moneda de la expresividad.
+\end{remark}
+
+\section{Backpropagation: el método adjunto sobre el grafo de cómputo}
+
+Entrenar es minimizar un riesgo empírico $\widehat{L}(\theta)=\tfrac1m\sum_i \ell\big(f_\theta(x_i),y_i\big)$.
+Backpropagation es \emph{modo reverso} de la diferenciación automática: el cálculo del gradiente con coste
+igual (a constante) al de la evaluación directa.
+
+\begin{theorem}[Ecuaciones de backpropagation]
+\label{thm:backprop}
+Para una red densa con coste $C=\ell(a^L,y)$, definamos $\delta^\ell\defeq \partial C/\partial z^\ell\in\R^{n_\ell}$.
+Entonces
+\[
+\delta^L=\nabla_{a}\ell(a^L,y)\odot\sigma'(z^L),\qquad
+\delta^{\ell}=\big(W_{\ell+1}\T\,\delta^{\ell+1}\big)\odot\sigma'(z^\ell),
+\]
+y los gradientes respecto de los parámetros son
+\[
+\frac{\partial C}{\partial W_\ell}=\delta^{\ell}\,(a^{\ell-1})\T,\qquad
+\frac{\partial C}{\partial b_\ell}=\delta^{\ell}.
+\]
+\end{theorem}
+
+\begin{proof}
+Es la regla de la cadena con contabilidad cuidadosa. Por definición $z^{\ell+1}=W_{\ell+1}\sigma(z^\ell)+b_{\ell+1}$,
+luego $\partial z^{\ell+1}_k/\partial z^\ell_j = W_{\ell+1,kj}\,\sigma'(z^\ell_j)$. Entonces
+\[
+\delta^\ell_j=\frac{\partial C}{\partial z^\ell_j}
+=\sum_k \frac{\partial C}{\partial z^{\ell+1}_k}\frac{\partial z^{\ell+1}_k}{\partial z^\ell_j}
+=\sum_k \delta^{\ell+1}_k\,W_{\ell+1,kj}\,\sigma'(z^\ell_j)
+=\big[(W_{\ell+1}\T\delta^{\ell+1})\odot\sigma'(z^\ell)\big]_j.
+\]
+Para los pesos, $z^\ell_i=\sum_j W_{\ell,ij}a^{\ell-1}_j+b_{\ell,i}$ da
+$\partial C/\partial W_{\ell,ij}=\delta^\ell_i\,a^{\ell-1}_j$ y $\partial C/\partial b_{\ell,i}=\delta^\ell_i$.
+\end{proof}
+
+\begin{keybox}[Complejidad]
+Una pasada directa cuesta $\Theta\!\big(\sum_\ell n_\ell n_{\ell-1}\big)$ multiplicaciones. La pasada reversa
+reutiliza esas mismas matrices ($W_{\ell+1}\T$): el gradiente \emph{completo} se obtiene en $\Theta(1)$ veces el
+coste directo. Por contraste, la diferenciación en \emph{modo directo} costaría $\Theta(\dim\theta)$ pasadas:
+inviable con millones de parámetros. Esta asimetría es la razón estructural de que el deep learning sea computable.
+\end{keybox}
+
+\begin{algorithm}[H]
+\caption{Forward–Backward para una red densa}
+\KwIn{ejemplo $(x,y)$, parámetros $\theta$}
+$a^0\gets x$\;
+\For{$\ell=1$ \KwTo $L$}{$z^\ell\gets W_\ell a^{\ell-1}+b_\ell$;\quad $a^\ell\gets\sigma(z^\ell)$\;}
+$\delta^L\gets \nabla_a\ell(a^L,y)\odot\sigma'(z^L)$\;
+\For{$\ell=L$ \KwTo $1$}{
+  $g_{W_\ell}\gets \delta^\ell (a^{\ell-1})\T$;\quad $g_{b_\ell}\gets\delta^\ell$\;
+  \lIf{$\ell>1$}{$\delta^{\ell-1}\gets (W_\ell\T\delta^\ell)\odot\sigma'(z^{\ell-1})$}
+}
+\KwRet{$(g_{W_\ell},g_{b_\ell})_{\ell=1}^L$}\;
+\end{algorithm}
+
+\section{Activaciones: propiedades analíticas}
+
+\begin{itemize}
+\item \textbf{ReLU} $\sigma(t)=\max(0,t)$: Lipschitz con constante $1$, $1$-homogénea, no acotada, no diferenciable
+en $0$ (subgradiente $[0,1]$). Induce redes lineales a trozos (\cref{thm:regions}). Patología: \emph{dead ReLU}
+(neuronas con preactivación siempre negativa, gradiente nulo permanente).
+\item \textbf{sigmoide} $1/(1+e^{-t})$ y \textbf{tanh}: suaves, acotadas, pero $\sigma'$ se satura
+($\sigma'\to0$ en las colas), causa directa del desvanecimiento de gradiente (\cref{ch:rnn}).
+\item \textbf{GELU} $t\,\Phi(t)$ y \textbf{SiLU/Swish} $t\,\mathrm{sigmoide}(t)$: suaves, no monótonas, con mejor
+comportamiento del gradiente cerca de $0$; estándar en Transformers.
+\end{itemize}
+
+\begin{remark}[Por qué importa $\sigma'$, no solo $\sigma$]
+Los teoremas de \cref{thm:cybenko,thm:leshno} dependen de $\sigma$; la \emph{entrenabilidad} depende de $\sigma'$,
+porque backpropagation propaga factores $\sigma'(z^\ell)$ multiplicativamente. Una activación puede ser
+universal y a la vez difícil de entrenar (sigmoide profunda). Expresividad y optimización son ejes ortogonales.
+\end{remark}

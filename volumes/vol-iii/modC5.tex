@@ -1,0 +1,111 @@
+\chapter{PPO y GRPO}
+\label{ch:ppo}
+
+El policy gradient (Cap.~13) sufre de pasos frágiles: una actualización grande puede colapsar la política, y como
+los datos son on-policy, no hay vuelta atrás. TRPO y PPO formalizan ``mejorar sin alejarse demasiado'' mediante
+una cota de mejora monótona; GRPO la lleva al régimen del RLHF.
+
+\section{El lema de diferencia de desempeño}
+
+\begin{lemma}[Performance difference; Kakade--Langford 2002]
+\label{lem:pdl}
+Para dos políticas cualesquiera $\pi,\pi'$,
+\[
+J(\pi')-J(\pi)=\E_{s\sim d^{\pi'}}\,\E_{a\sim\pi'}\big[A^{\pi}(s,a)\big].
+\]
+La mejora de $\pi'$ sobre $\pi$ es la ventaja de $\pi$ acumulada bajo la \emph{distribución de visitas de $\pi'$}.
+\end{lemma}
+
+\begin{proof}
+Expandiendo $J(\pi')=\E_{\pi'}[\sum_t\gamma^t r_t]$ e insertando la identidad telescópica
+$A^\pi(s_t,a_t)=r_t+\gamma V^\pi(s_{t+1})-V^\pi(s_t)$, los términos $V^\pi$ telescopan a $-\E[V^\pi(s_0)]=-J(\pi)$,
+dejando $\E_{\pi'}[\sum_t\gamma^t A^\pi(s_t,a_t)]$, que es la expresión del enunciado con $d^{\pi'}$.
+\end{proof}
+
+El problema: $d^{\pi'}$ depende de la política nueva, que aún no tenemos. El \emph{surrogate} la aproxima por
+$d^\pi$:
+\[
+L_\pi(\pi')=\E_{s\sim d^{\pi}}\,\E_{a\sim\pi'}[A^\pi(s,a)]
+=\E_{s\sim d^\pi,\,a\sim\pi}\Big[\tfrac{\pi'(a\mid s)}{\pi(a\mid s)}A^\pi(s,a)\Big],
+\]
+donde la segunda forma usa muestreo de importancia para evaluarlo con datos de $\pi$.
+
+\section{Mejora monótona y región de confianza}
+
+\begin{theorem}[Cota de mejora monótona; Schulman et al.\ (TRPO) 2015]
+\label{thm:trpo}
+Sea $\bar D_{\mathrm{KL}}(\pi\Vert\pi')=\E_{s\sim d^\pi}[\KL(\pi(\cdot\mid s)\Vert\pi'(\cdot\mid s))]$. Entonces
+\[
+J(\pi')\ \ge\ L_\pi(\pi')-C\,\bar D_{\mathrm{KL}}(\pi\Vert\pi'),\qquad C=\frac{2\gamma\,\max_{s,a}\abs{A^\pi(s,a)}}{(1-\gamma)^2}.
+\]
+Maximizar el lado derecho garantiza \emph{mejora monótona} de $J$.
+\end{theorem}
+
+\begin{proof}[Idea]
+La diferencia entre $L_\pi(\pi')$ y $J(\pi')-J(\pi)$ (lema~\ref{lem:pdl}) proviene de usar $d^\pi$ en vez de
+$d^{\pi'}$. La discrepancia entre ambas medidas de visitas se acota por la distancia de variación total entre
+$\pi$ y $\pi'$, y por Pinsker $\mathrm{TV}\le\sqrt{\tfrac12\KL}$. Acotando el efecto sobre el retorno acumulado
+(factor $1/(1-\gamma)^2$ por el horizonte descontado) se obtiene la penalización en KL.
+\end{proof}
+
+\textbf{TRPO} resuelve esto como problema con restricción dura $\max_{\pi'} L_\pi(\pi')$ s.a.\
+$\bar D_{\mathrm{KL}}\le\delta$, vía gradiente natural (dirección $F^{-1}\nabla L$ con $F$ la matriz de información
+de Fisher) y búsqueda lineal. Es exacto pero costoso (requiere productos Hessiano-vector).
+
+\section{PPO: la región de confianza de primer orden}
+
+PPO (Schulman et al.\ 2017) aproxima la región de confianza con un objetivo \emph{recortado} de primer orden.
+Sea $\rho_t(\theta)=\dfrac{\pi_\theta(a_t\mid s_t)}{\pi_{\theta_{\text{old}}}(a_t\mid s_t)}$ la razón de
+importancia y $\hat A_t$ la ventaja (GAE, Cap.~16):
+\[
+L^{\mathrm{CLIP}}(\theta)=\E_t\Big[\min\big(\rho_t(\theta)\hat A_t,\ \mathrm{clip}(\rho_t(\theta),1-\epsilon,1+\epsilon)\hat A_t\big)\Big].
+\]
+
+\begin{proposition}[Efecto del recorte]
+El $\min$ con la versión recortada elimina el incentivo a mover $\rho_t$ más allá de $[1-\epsilon,1+\epsilon]$:
+cuando $\hat A_t>0$, el objetivo se satura en $(1+\epsilon)\hat A_t$ (no premia aumentar más la probabilidad);
+cuando $\hat A_t<0$, se satura en $(1-\epsilon)\hat A_t$. Así se penaliza implícitamente alejarse de
+$\pi_{\text{old}}$ sin computar la KL ni el gradiente natural, aproximando la región de confianza de
+\cref{thm:trpo} con un solo gradiente de primer orden y varias épocas sobre el mismo lote.
+\end{proposition}
+
+\section{GRPO: policy optimization sin crítico para LLMs}
+
+En RLHF y en el entrenamiento de modelos de razonamiento, estimar un crítico $V_w$ por token es caro y ruidoso.
+\emph{Group Relative Policy Optimization} (Shao et al.\ / DeepSeek 2024) elimina el crítico estimando la ventaja
+por \emph{normalización dentro de un grupo} de respuestas muestreadas a la misma entrada.
+
+\begin{definition}[GRPO]
+Para un prompt $s$, se muestrean $G$ respuestas $\{o_1,\dots,o_G\}\sim\pi_{\theta_{\text{old}}}$ con recompensas
+$\{r_1,\dots,r_G\}$ (de un reward model o verificador). La ventaja de cada respuesta es la recompensa
+\emph{estandarizada} dentro del grupo:
+\[
+\hat A_i=\frac{r_i-\operatorname{mean}(r_{1:G})}{\operatorname{std}(r_{1:G})}.
+\]
+El objetivo combina el recorte de PPO con una penalización KL explícita al modelo de referencia:
+\[
+\mathcal J_{\mathrm{GRPO}}(\theta)=\E\Big[\tfrac1G\sum_{i}\min\big(\rho_i\hat A_i,\ \mathrm{clip}(\rho_i,1\pm\epsilon)\hat A_i\big)-\beta\,\KL(\pi_\theta\Vert\pi_{\text{ref}})\Big].
+\]
+\end{definition}
+
+\begin{keybox}[Por qué GRPO encaja en LLMs]
+El baseline de \cref{cor:baseline} ya no es un crítico aprendido sino la \emph{media del grupo}: una estimación de
+$V(s)$ Monte Carlo, barata e insesgada por construcción (todas las muestras comparten el prompt $s$). La
+estandarización controla la escala de recompensa entre prompts. Es el mismo principio de reducción de varianza del
+Cap.~13, especializado al régimen donde \emph{(i)} las recompensas son escasas/terminales (correcto/incorrecto),
+\emph{(ii)} muestrear es relativamente barato y \emph{(iii)} un crítico por token sería frágil. La KL a
+$\pi_{\text{ref}}$ cumple el rol de región de confianza de \cref{thm:trpo}, evitando que el modelo se aleje del
+preentrenado y preserve fluidez.
+\end{keybox}
+
+\begin{algorithm}[H]
+\caption{GRPO (una iteración)}
+\For{cada prompt $s$ del lote}{
+  muestrear $G$ respuestas $o_i\sim\pi_{\theta_{\text{old}}}(\cdot\mid s)$; obtener recompensas $r_i$\;
+  $\hat A_i\gets (r_i-\operatorname{mean}(r))/\operatorname{std}(r)$ \quad(ventaja relativa al grupo)\;
+}
+\For{varias épocas sobre las muestras}{
+  $\rho_i\gets\pi_\theta(o_i\mid s)/\pi_{\theta_{\text{old}}}(o_i\mid s)$\;
+  ascender $\min(\rho_i\hat A_i,\mathrm{clip}(\rho_i,1\pm\epsilon)\hat A_i)-\beta\,\KL(\pi_\theta\Vert\pi_{\text{ref}})$\;
+}
+\end{algorithm}

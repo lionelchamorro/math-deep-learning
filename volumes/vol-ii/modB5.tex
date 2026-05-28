@@ -1,0 +1,91 @@
+\chapter{Physics-Informed Neural Networks}
+\label{ch:pinn}
+
+Una PINN (Raissi et al.\ 2019) aproxima la solución de una ecuación diferencial con una red, usando la
+diferenciación automática (Vol.~I, Cap.~1) para evaluar el operador diferencial \emph{exactamente} —sin malla ni
+diferencias finitas— e imponiendo la física como término de pérdida.
+
+\section{Formulación}
+
+\begin{definition}[Problema y residuo]
+Sea el problema de contorno $\mathcal N[u](x)=0$ en $\Omega$, con condiciones $\mathcal B[u]=g$ en
+$\partial\Omega$, donde $\mathcal N$ es un operador diferencial (posiblemente no lineal). Se parametriza
+$u_\theta\colon\Omega\to\R$ por una red y se define el \emph{residuo} $r_\theta(x)=\mathcal N[u_\theta](x)$,
+computado por autodiff (las derivadas $\partial_x u_\theta,\partial_{xx}u_\theta,\dots$ son exactas).
+\end{definition}
+
+\begin{definition}[Pérdida PINN]
+Con puntos de colocación $\{x_i^r\}\subset\Omega$, de borde $\{x_i^b\}\subset\partial\Omega$ y (opcional) datos
+$\{(x_i^d,u_i^d)\}$,
+\[
+\mathcal L(\theta)=\underbrace{\frac{\lambda_r}{N_r}\sum_i \abs{\mathcal N[u_\theta](x_i^r)}^2}_{\text{física}}
++\underbrace{\frac{\lambda_b}{N_b}\sum_i \abs{\mathcal B[u_\theta](x_i^b)-g(x_i^b)}^2}_{\text{contorno}}
++\underbrace{\frac{\lambda_d}{N_d}\sum_i \abs{u_\theta(x_i^d)-u_i^d}^2}_{\text{datos}}.
+\]
+\end{definition}
+
+\section{¿Por qué un residuo pequeño implica una solución correcta?}
+
+Que $\mathcal L\to0$ no garantiza por sí solo $u_\theta\to u^\star$: hace falta \emph{estabilidad} del operador.
+
+\begin{theorem}[Control del error por estabilidad; tipo Mishra--Molinaro 2022]
+\label{thm:pinn-err}
+Supóngase que el problema es \emph{estable}: existe $C>0$ tal que para toda $v$ suave
+$\norm{v-u^\star}_{\mathcal X}\le C\big(\norm{\mathcal N[v]}_{\mathcal Y}+\norm{\mathcal B[v]-g}_{\partial}\big)$
+(coercividad/estabilidad del PDE). Entonces el error de generalización de la PINN se acota por el residuo de
+entrenamiento más un error de cuadratura:
+\[
+\norm{u_\theta-u^\star}_{\mathcal X}\ \le\ C\Big(\underbrace{\mathcal E_{\text{train}}}_{\text{residuo en colocación}}
++\underbrace{\mathcal E_{\text{quad}}}_{O(N^{-\alpha})}\Big),
+\]
+donde $\mathcal E_{\text{quad}}$ proviene de aproximar las integrales de $\mathcal L$ por sumas finitas sobre los
+puntos de colocación, y $\alpha$ depende de la regla y de la regularidad de $u^\star$.
+\end{theorem}
+
+\begin{remark}
+La hipótesis de estabilidad es exactamente la que da \emph{well-posedness} (Hadamard): para PDE elípticos y
+parabólicos lineales se sigue de coercividad (Lax--Milgram); para hiperbólicos requiere estimaciones de energía.
+Sin estabilidad —p.\,ej.\ problemas inversos mal puestos— un residuo nulo no controla el error y hay que
+regularizar.
+\end{remark}
+
+\section{El obstáculo central: sesgo espectral}
+
+\begin{theorem}[Sesgo espectral; Rahaman et al., Wang et al.\ vía NTK]
+\label{thm:spectral-bias}
+En el régimen de \emph{Neural Tangent Kernel}, el entrenamiento por gradiente de una red sobre-parametrizada hace
+que las componentes de la función objetivo asociadas a los autovalores grandes del NTK se aprendan \emph{primero}.
+Como esos autovalores decaen con la frecuencia, la red aprende los modos de \emph{baja frecuencia} mucho antes que
+los de alta: las redes tienen un sesgo intrínseco hacia funciones suaves.
+\end{theorem}
+
+\begin{keybox}[Por qué las PINN fallan en problemas rígidos]
+El sesgo espectral (\cref{thm:spectral-bias}) es benigno para regresión pero patológico para PDE con soluciones
+de alta frecuencia, capas límite o multiescala: la red converge lentísimo a los modos finos, y los términos de la
+pérdida (física vs.\ contorno) compiten con gradientes de magnitudes dispares. Remedios establecidos:
+\emph{(i)} ponderación adaptativa de $\lambda_r,\lambda_b$ (igualar magnitudes de gradiente, Wang et al.);
+\emph{(ii)} \emph{Fourier features} —mapear $x\mapsto[\cos(2\pi Bx),\sin(2\pi Bx)]$ antes de la red— que
+ensancha el espectro del NTK y cura el sesgo (Tancik et al.), reconectando con el Vol.~I (Cap.~2);
+\emph{(iii)} \emph{curriculum} temporal (entrenar en ventanas de tiempo crecientes) para PDE de evolución;
+\emph{(iv)} arquitecturas con estructura (DeepONet/FNO) que aprenden el \emph{operador} solución en vez de una
+única instancia.
+\end{keybox}
+
+\begin{remark}[Neural operators]
+Cuando se quiere resolver una \emph{familia} de PDE (variando coeficientes o condiciones), se aprende el operador
+$\mathcal G\colon a\mapsto u$. El \emph{Fourier Neural Operator} (Li et al.\ 2021) parametriza cada capa como una
+convolución global en el espacio de Fourier, $\mathcal F^{-1}(R_\phi\cdot\mathcal F\,v)$ con $R_\phi$ pesos por
+modo: la misma diagonalización del Vol.~I (Cap.~2), ahora como capa aprendible que captura interacciones de largo
+alcance en $O(n\log n)$.
+\end{remark}
+
+\begin{algorithm}[H]
+\caption{Entrenamiento de una PINN}
+inicializar $u_\theta$; muestrear colocación $\{x_i^r\}$, borde $\{x_i^b\}$\;
+\For{cada época}{
+  computar $\mathcal N[u_\theta](x_i^r)$ por \emph{autodiff} (derivadas exactas)\;
+  $\mathcal L\gets \lambda_r\overline{\abs{r_\theta}^2}+\lambda_b\overline{\abs{\mathcal B u_\theta-g}^2}+\lambda_d\overline{\abs{u_\theta-u^d}^2}$\;
+  \If{ponderación adaptativa}{ajustar $\lambda_\bullet$ para igualar $\norm{\nabla_\theta\mathcal L_\bullet}$}
+  $\theta\gets\theta-\eta\nabla_\theta\mathcal L$ \quad(Adam/L-BFGS)\;
+}
+\end{algorithm}

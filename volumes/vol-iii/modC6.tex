@@ -1,0 +1,88 @@
+\chapter{Offline RL y Conservative Q-Learning}
+\label{ch:cql}
+
+El RL \emph{offline} (batch) aprende de un conjunto fijo $\mathcal D$ generado por una política de comportamiento
+$\pi_\beta$, \emph{sin} interacción adicional. Es el régimen relevante cuando explorar es caro o peligroso
+(medicina, robótica industrial, recomendación). El obstáculo no es la optimización sino el \emph{cambio de
+distribución}.
+
+\section{El problema del distribution shift}
+
+\begin{remark}[Por qué falla el Q-learning ingenuo offline]
+El objetivo de Bellman evalúa $\max_{a'}Q(s',a')$, que consulta acciones $a'$ posiblemente \emph{fuera del
+soporte} de $\mathcal D$. Allí $Q$ no tiene datos que la corrijan y, por el sesgo de \cref{thm:overest}, tiende a
+\emph{sobreestimar}. Sin interacción que refute esas estimaciones optimistas, el bootstrapping las propaga y
+amplifica: la política aprendida explota errores de $Q$ en acciones que nunca observó. La \emph{deadly triad}
+(Cap.~15) se manifiesta aquí en su forma más aguda, porque el off-policy es total.
+\end{remark}
+
+Hay dos familias de remedios: \emph{(i)} restringir la política a permanecer cerca de $\pi_\beta$
+(\emph{policy constraint}: BCQ, TD3+BC) y \emph{(ii)} penalizar los valores en acciones fuera de soporte
+(\emph{value regularization}: CQL).
+
+\section{Conservative Q-Learning}
+
+CQL (Kumar et al.\ 2020) agrega a la pérdida de Bellman un término que \emph{deprime} los valores de acciones no
+observadas y \emph{eleva} los de las acciones del dataset:
+\[
+\begin{aligned}
+\mathcal L_{\mathrm{CQL}}(\theta)=\ &\underbrace{\alpha\Big(\E_{s\sim\mathcal D}\big[\log\textstyle\sum_a\exp Q_\theta(s,a)\big]-\E_{s,a\sim\mathcal D}\big[Q_\theta(s,a)\big]\Big)}_{\text{penalización conservadora}}\\[2pt]
+&+\underbrace{\tfrac12\,\E_{\mathcal D}\big[(Q_\theta-\hat{\mathcal B}Q_{\theta^-})^2\big]}_{\text{error de Bellman}}.
+\end{aligned}
+\]
+El primer término empuja hacia abajo el \emph{log-sum-exp} (un máximo suave sobre todas las acciones) y hacia
+arriba el valor de las acciones realmente vistas: la diferencia es grande justamente cuando $Q$ se infla en
+acciones fuera de soporte.
+
+\begin{theorem}[CQL aprende una cota inferior; Kumar et al.\ 2020]
+\label{thm:cql}
+Para $\alpha$ suficientemente grande, el valor inducido por el $Q$ aprendido subestima el valor verdadero de la
+política evaluada en todo estado del dataset:
+\[
+\E_{a\sim\pi}[\hat Q(s,a)]\ \le\ Q^\pi(s,a)\qquad\text{(punto a punto bajo }\pi\text{)},
+\]
+es decir, $\hat V^\pi(s)\le V^\pi(s)$. En consecuencia, optimizar la política contra $\hat Q$ es optimizar contra
+una estimación \emph{pesimista}, lo que evita explotar sobreestimaciones espurias.
+\end{theorem}
+
+\begin{proof}[Idea]
+El término conservador es, en el punto fijo, equivalente a restar a $Q$ una cantidad proporcional a
+$\dfrac{\pi(a\mid s)-\pi_\beta(a\mid s)}{\pi_\beta(a\mid s)}$: penaliza más donde la política evaluada visita
+acciones \emph{raras} bajo $\pi_\beta$ (el cociente es grande). Para $\alpha$ por encima de un umbral que domina el
+error de muestreo de Bellman, esta resta garantiza que el valor estimado quede por debajo del verdadero en
+esperanza bajo $\pi$. La magnitud de la subestimación crece con la divergencia entre $\pi$ y $\pi_\beta$.
+\end{proof}
+
+\begin{keybox}[Pesimismo como principio]
+Donde el RL online se beneficia del \emph{optimismo ante la incertidumbre} (explorar lo desconocido, p.\,ej.\
+UCB), el RL offline exige lo contrario: \emph{pesimismo} ante la incertidumbre. Sin posibilidad de verificar, una
+estimación optimista de una acción no vista es una trampa; una pesimista, a lo sumo, deja valor sobre la mesa. CQL
+materializa este pesimismo en el espacio de valores; los métodos de \emph{policy constraint} lo hacen en el
+espacio de políticas. Ambos formalizan la misma intuición: \emph{no te fíes de lo que no mediste}.
+\end{keybox}
+
+\begin{algorithm}[H]
+\caption{CQL (actor-critic offline)}
+\KwIn{dataset $\mathcal D=\{(s,a,r,s')\}$}
+\For{cada paso de entrenamiento}{
+  muestrear minibatch de $\mathcal D$\;
+  objetivo Bellman $y\gets r+\gamma\,\E_{a'\sim\pi}[Q_{\theta^-}(s',a')]$\;
+  $\mathcal L_{\mathrm{CQL}}\gets \alpha\big(\log\!\sum_a e^{Q_\theta(s,a)}-Q_\theta(s,a_{\mathcal D})\big)+\tfrac12(Q_\theta(s,a_{\mathcal D})-y)^2$\;
+  actualizar crítico por $\nabla_\theta\mathcal L_{\mathrm{CQL}}$; actualizar actor $\pi$ contra $\hat Q$ (pesimista)\;
+  actualizar target $\theta^-$ suavemente\;
+}
+\end{algorithm}
+
+\section*{Cierre del Volumen III}
+\addcontentsline{toc}{section}{Cierre del Volumen III}
+
+El RL profundo entrelaza dos hilos matemáticos. El hilo \emph{de valor} es una historia sobre un único teorema:
+Bellman es una contracción (\cref{thm:contraction}), su punto fijo es la solución (Banach), TD y Q-learning son su
+aproximación estocástica (\cref{thm:td,thm:watkins}), la aproximación de función lo desestabiliza (deadly triad),
+el máximo lo sesga (\cref{thm:overest}), y Double-DQN, distributional RL y CQL son correcciones de ese sesgo en
+distintos frentes. El hilo \emph{de política} parte del teorema de policy gradient (\cref{thm:pg}) y su control de
+varianza (\cref{cor:baseline}, GAE), y culmina en cotas de mejora monótona (\cref{thm:trpo}) que TRPO, PPO y GRPO
+realizan con distintos compromisos entre exactitud y coste. Actor-critic y el RLHF moderno —donde GRPO alinea
+modelos de lenguaje— son la confluencia de ambos hilos. Con esto el track cuenta con sus dos motores de
+decisión secuencial; los volúmenes restantes (NLP, grafos) los reutilizan en alineación y en optimización sobre
+estructuras.

@@ -1,0 +1,71 @@
+name: Build combined PDF
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-pdf:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install PDF tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils
+
+      - name: Compile volume I
+        uses: xu-cheng/latex-action@v4
+        with:
+          working_directory: volumes/vol-i
+          root_file: main.tex
+          latexmk_use_xelatex: true
+
+      - name: Compile volume II
+        uses: xu-cheng/latex-action@v4
+        with:
+          working_directory: volumes/vol-ii
+          root_file: main2.tex
+          latexmk_use_xelatex: true
+
+      - name: Compile volume III
+        uses: xu-cheng/latex-action@v4
+        with:
+          working_directory: volumes/vol-iii
+          root_file: main3.tex
+          latexmk_use_xelatex: true
+
+      - name: Compile volume IV
+        uses: xu-cheng/latex-action@v4
+        with:
+          working_directory: volumes/vol-iv
+          root_file: main4.tex
+          latexmk_use_xelatex: true
+
+      - name: Compile volume V
+        uses: xu-cheng/latex-action@v4
+        with:
+          working_directory: volumes/vol-v
+          root_file: main5.tex
+          latexmk_use_xelatex: true
+
+      - name: Combine volumes
+        run: |
+          mkdir -p build
+          pdfunite \
+            volumes/vol-i/main.pdf \
+            volumes/vol-ii/main2.pdf \
+            volumes/vol-iii/main3.pdf \
+            volumes/vol-iv/main4.pdf \
+            volumes/vol-v/main5.pdf \
+            build/Especializacion_DL_Completa.pdf
+
+      - name: Upload combined PDF
+        uses: actions/upload-artifact@v4
+        with:
+          name: Especializacion_DL_Completa
+          path: build/Especializacion_DL_Completa.pdf

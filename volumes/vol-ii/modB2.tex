@@ -1,0 +1,95 @@
+\chapter{Autoencoders para datos faltantes}
+\label{ch:missing}
+
+Imputar no es solo ``rellenar huecos'': es inferencia bajo un mecanismo de ausencia que puede sesgar el modelo.
+El marco correcto es el de Rubin; el autoencoder variacional (Vol.~I, Cap.~5) provee el estimador.
+
+\section{El formalismo de Rubin}
+
+\begin{definition}[Patrón de ausencia y mecanismos]
+Sea $X=(X_{\text{obs}},X_{\text{mis}})$ el dato completo y $M\in\{0,1\}^d$ el \emph{indicador de ausencia}
+($M_j=1$ si $X_j$ falta). El mecanismo es $p(M\mid X;\psi)$. Se clasifica:
+\[
+\begin{aligned}
+\text{MCAR:}&\quad p(M\mid X)=p(M) &&\text{(ausencia independiente de todo)},\\
+\text{MAR:}&\quad p(M\mid X)=p(M\mid X_{\text{obs}}) &&\text{(depende solo de lo observado)},\\
+\text{MNAR:}&\quad p(M\mid X)\ \text{depende de}\ X_{\text{mis}} &&\text{(ausencia informativa)}.
+\end{aligned}
+\]
+\end{definition}
+
+\begin{theorem}[Ignorabilidad; Rubin 1976]
+\label{thm:ignorability}
+La verosimilitud de los datos observados es
+\[
+p(X_{\text{obs}},M;\theta,\psi)=\int p(X_{\text{obs}},X_{\text{mis}};\theta)\,p(M\mid X_{\text{obs}},X_{\text{mis}};\psi)\dd X_{\text{mis}}.
+\]
+Si el mecanismo es MAR \emph{y} los parámetros $(\theta,\psi)$ son distintos (separables), entonces el factor
+del mecanismo sale de la integral y la inferencia de máxima verosimilitud sobre $\theta$ puede \emph{ignorar}
+$p(M\mid\cdot;\psi)$:
+\[
+p(X_{\text{obs}},M;\theta,\psi)=p(M\mid X_{\text{obs}};\psi)\int p(X_{\text{obs}},X_{\text{mis}};\theta)\dd X_{\text{mis}}
+=p(M\mid X_{\text{obs}};\psi)\,p(X_{\text{obs}};\theta).
+\]
+\end{theorem}
+
+\begin{proof}
+Bajo MAR, $p(M\mid X_{\text{obs}},X_{\text{mis}};\psi)=p(M\mid X_{\text{obs}};\psi)$ no depende de
+$X_{\text{mis}}$, así que es constante respecto de la integral en $X_{\text{mis}}$ y se factoriza. Maximizar en
+$\theta$ equivale a maximizar $p(X_{\text{obs}};\theta)=\int p(X_{\text{obs}},X_{\text{mis}};\theta)\dd X_{\text{mis}}$.
+\end{proof}
+
+\begin{remark}
+Bajo MNAR la ignorabilidad \emph{falla}: la propia ausencia codifica información sobre el valor faltante (p.\,ej.\
+ingresos altos no reportados), y un imputador que la ignore sesga. Hay que modelar $p(M\mid X)$ explícitamente.
+\end{remark}
+
+\section{Imputación como inferencia variacional}
+
+El objetivo correcto es maximizar la verosimilitud \emph{de lo observado}, $\log p_\theta(x_{\text{obs}})$,
+marginalizando lo faltante. Aplicando el ELBO (Vol.~I, Cap.~5) con codificador sobre lo observado:
+
+\begin{theorem}[Cota MIWAE; Mattei--Frellsen 2019]
+\label{thm:miwae}
+Bajo MAR, con prior $p(z)$, decodificador $p_\theta(x\mid z)$ y propuesta $q_\phi(z\mid x_{\text{obs}})$, la
+\emph{importance-weighted bound} con $K$ muestras
+\[
+\mathcal L_K(\theta,\phi;x_{\text{obs}})=\E_{z_{1:K}\sim q_\phi}\Big[\log\frac1K\sum_{k=1}^{K}
+\frac{p_\theta(x_{\text{obs}}\mid z_k)\,p(z_k)}{q_\phi(z_k\mid x_{\text{obs}})}\Big]
+\]
+satisface $\mathcal L_K\le\log p_\theta(x_{\text{obs}})$, es monótona creciente en $K$ y
+$\mathcal L_K\to\log p_\theta(x_{\text{obs}})$ cuando $K\to\infty$. Aquí
+$p_\theta(x_{\text{obs}}\mid z)=\int p_\theta(x_{\text{obs}},x_{\text{mis}}\mid z)\dd x_{\text{mis}}$, tratable
+si el decodificador factoriza por coordenadas.
+\end{theorem}
+
+\begin{proof}[Idea]
+Por Jensen, $\E[\log\frac1K\sum_k w_k]\le\log\E[\frac1K\sum_k w_k]=\log p_\theta(x_{\text{obs}})$ pues cada peso
+de importancia tiene esperanza $\E_{q_\phi}[w_k]=p_\theta(x_{\text{obs}})$. La monotonía en $K$ es el resultado de
+Burda et al.\ (2016) para la IWAE: promediar más muestras reduce la holgura de Jensen.
+\end{proof}
+
+\noindent\textbf{Imputación.} Una vez ajustado el modelo, los valores faltantes se imputan por la esperanza
+posterior con \emph{self-normalized importance sampling}:
+\[
+\hat x_{\text{mis}}=\E[x_{\text{mis}}\mid x_{\text{obs}}]\approx\sum_{k=1}^{K}\bar w_k\,\E_\theta[x_{\text{mis}}\mid z_k],
+\qquad \bar w_k=\frac{w_k}{\sum_{k'}w_{k'}}.
+\]
+
+\begin{linkbox}[EM amortizado]
+La imputación por autoencoder es \emph{Expectation--Maximization amortizado}: el paso E (posterior sobre lo
+faltante/latente) lo realiza el codificador $q_\phi$ —compartido entre ejemplos, de ahí ``amortizado''— y el
+paso M (ajuste de $\theta$) es el gradiente del ELBO. El \emph{denoising autoencoder} entrenado con máscaras
+aleatorias (Vol.~I, Cap.~5) es el caso no probabilístico: aprende a reconstruir entradas ocultadas, que es
+exactamente la tarea de imputación bajo MCAR.
+\end{linkbox}
+
+\begin{algorithm}[H]
+\caption{Entrenamiento MIWAE e imputación}
+\For{cada minibatch de $x_{\text{obs}}$ (con máscara $M$)}{
+  muestrear $z_{1:K}\sim q_\phi(\cdot\mid x_{\text{obs}})$ (reparametrización)\;
+  pesos $w_k\gets p_\theta(x_{\text{obs}}\mid z_k)p(z_k)/q_\phi(z_k\mid x_{\text{obs}})$\;
+  ascender $\nabla_{\theta,\phi}\,\log\tfrac1K\sum_k w_k$\;
+}
+\textbf{Imputación:} $\hat x_{\text{mis}}\gets\sum_k \bar w_k\,\E_\theta[x_{\text{mis}}\mid z_k]$\;
+\end{algorithm}

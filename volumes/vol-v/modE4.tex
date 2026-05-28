@@ -1,0 +1,50 @@
+\chapter{Autoencoders densos y embeddings espectrales}
+\label{ch:specemb}
+
+El temario empareja los autoencoders (densos, del Vol.~I) con el aprendizaje sobre grafos. El puente es que el
+embedding espectral clásico —Laplacian Eigenmaps— \emph{es} un autoencoder lineal cuyo regularizador es la
+geometría del grafo, y que reaparece como límite lineal de los autoencoders de grafos del Cap.~29.
+
+\section{Embedding espectral como minimización de energía de Dirichlet}
+
+\begin{definition}[Laplacian Eigenmaps; Belkin--Niyogi 2003]
+Dado un grafo de similitud con pesos $A_{ij}\ge0$, buscar embeddings $y_i\in\R^k$ que mantengan próximos a los
+nodos conectados, minimizando la energía de Dirichlet
+\[
+\min_{Y}\ \tfrac12\sum_{i,j}A_{ij}\norm{y_i-y_j}^2=\tr(Y\T L Y)\quad\text{s.a.}\quad Y\T D Y=I,
+\]
+donde la restricción evita la solución trivial $Y=\text{cte}$ y fija la escala.
+\end{definition}
+
+\begin{theorem}[Solución espectral]
+\label{thm:eigenmaps}
+El mínimo se alcanza tomando como columnas de $Y$ los autovectores asociados a los $k$ \emph{menores} autovalores
+no nulos del problema generalizado $L y=\lambda D y$ (equivalentemente, los autovectores bajos del Laplaciano
+normalizado $\mathcal L$, excluyendo el trivial $\mathbf 1$).
+\end{theorem}
+
+\begin{proof}
+Con el cambio $\tilde Y=D^{1/2}Y$, el problema es $\min_{\tilde Y\T\tilde Y=I}\tr(\tilde Y\T\mathcal L\tilde Y)$.
+Por el teorema de Courant--Fischer (caracterización variacional de autovalores), el mínimo de la traza del
+cociente de Rayleigh sobre subespacios $k$-dimensionales ortonormales es la suma de los $k$ menores autovalores
+de $\mathcal L$, alcanzado en el subespacio generado por sus autovectores inferiores. El menor autovalor es $0$
+con autovector $D^{1/2}\mathbf 1$ (constante), que se descarta.
+\end{proof}
+
+\begin{keybox}[Eigenmaps $=$ autoencoder lineal con geometría de grafo]
+La conexión con el Vol.~I (Cap.~5) es estructural. Allí, el autoencoder lineal que minimiza el error de
+reconstrucción recuperaba los autovectores \emph{altos} de la covarianza (PCA, máxima varianza). Aquí, el
+embedding espectral recupera los autovectores \emph{bajos} del Laplaciano (mínima energía de Dirichlet, máxima
+suavidad sobre el grafo). Ambos son problemas de Rayleigh resueltos por Courant--Fischer; difieren en \emph{qué}
+operador se diagonaliza y en si se buscan los modos de mayor o menor energía. PCA captura la dirección de máxima
+dispersión \emph{global}; Eigenmaps, la parametrización de menor distorsión \emph{local} sobre la variedad de
+datos —es reducción de dimensión no lineal (\emph{manifold learning}) hecha lineal en la base del Laplaciano.
+\end{keybox}
+
+\begin{remark}[Spectral clustering]
+Aplicar $k$-means sobre el embedding espectral de \cref{thm:eigenmaps} es exactamente \emph{spectral clustering}.
+Por la desigualdad de Cheeger (\cref{thm:cheeger}), los autovectores bajos del Laplaciano aproximan los cortes de
+mínima conductancia: agrupar en ese espacio es relajar el corte normalizado mínimo (\textsf{NP}-difícil) a un
+problema espectral tratable. El autoencoder espectral \emph{es}, simultáneamente, reducción de dimensión y
+detección de comunidades.
+\end{remark}
