@@ -1,9 +1,12 @@
 name: Build combined PDF
 
 on:
-  push:
-  pull_request:
+  release:
+    types: [published]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-pdf:
@@ -56,6 +59,7 @@ jobs:
       - name: Combine volumes
         run: |
           mkdir -p build
+          RELEASE_TAG="${GITHUB_REF_NAME:-manual}"
           pdfunite \
             volumes/vol-i/main.pdf \
             volumes/vol-ii/main2.pdf \
@@ -63,9 +67,16 @@ jobs:
             volumes/vol-iv/main4.pdf \
             volumes/vol-v/main5.pdf \
             build/Especializacion_DL_Completa.pdf
+          cp build/Especializacion_DL_Completa.pdf "build/Math_Deep_Learning_${RELEASE_TAG}.pdf"
 
-      - name: Upload combined PDF
+      - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
         with:
           name: Especializacion_DL_Completa
-          path: build/Especializacion_DL_Completa.pdf
+          path: build/Math_Deep_Learning_*.pdf
+
+      - name: Attach PDF to release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/Math_Deep_Learning_*.pdf
