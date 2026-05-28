@@ -1,6 +1,6 @@
-# Especializacion en Deep Learning
+# Math Deep Learning
 
-Repositorio fuente de los cinco volumenes de la especializacion. Cada volumen conserva sus fuentes LaTeX originales y el PDF incluido en el ZIP de origen.
+Repositorio fuente de una coleccion de cinco volumenes sobre fundamentos matematicos, arquitecturas avanzadas y aplicaciones de deep learning. Cada volumen conserva sus fuentes LaTeX originales y el PDF incluido en el ZIP de origen.
 
 ## Estructura
 
