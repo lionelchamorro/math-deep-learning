@@ -1,6 +1,8 @@
 # Math Deep Learning
 
-Repositorio fuente de una coleccion de cinco volumenes sobre fundamentos matematicos, arquitecturas avanzadas y aplicaciones de deep learning. Cada volumen conserva sus fuentes LaTeX originales y el PDF incluido en el ZIP de origen.
+Repositorio fuente de una coleccion de cinco volumenes sobre fundamentos matematicos, arquitecturas avanzadas y aplicaciones de deep learning.
+
+El repositorio versiona solo las fuentes LaTeX. El PDF completo se genera automaticamente en GitHub Actions cuando se publica una release y queda adjunto como asset de esa release.
 
 ## Estructura
 
@@ -10,8 +12,7 @@ Repositorio fuente de una coleccion de cinco volumenes sobre fundamentos matemat
 - `volumes/vol-iv`: Procesamiento del Lenguaje Natural, Volumen IV.
 - `volumes/vol-v`: Graph Theory & Deep Learning, Volumen V.
 - `scripts/build_all.sh`: recompila todos los volumenes desde LaTeX y genera el PDF conjunto.
-- `scripts/combine_prebuilt.sh`: une los PDFs ya incluidos, util para builds locales sin TeX Live.
-- `.github/workflows/build-pdf.yml`: workflow de GitHub Actions que publica el PDF conjunto como artifact.
+- `.github/workflows/build-pdf.yml`: workflow de GitHub Actions que compila y adjunta el PDF conjunto a cada release.
 
 ## Build local desde fuentes
 
@@ -27,12 +28,8 @@ El resultado queda en:
 build/Especializacion_DL_Completa.pdf
 ```
 
-## Build local rapido desde PDFs incluidos
+## Publicacion
 
-Requiere solo `pdfunite`.
-
-```bash
-scripts/combine_prebuilt.sh
-```
-
-Este modo no recompila LaTeX; solo concatena los PDFs que venian en los ZIP originales.
+1. Crear y pushear un tag.
+2. Crear una release de GitHub apuntando a ese tag.
+3. La Action compila los cinco volumenes y adjunta un unico PDF a la release.
